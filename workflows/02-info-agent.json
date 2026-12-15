@@ -1,0 +1,832 @@
+{
+  "name": "ARSO — INFO Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "a3f7f82b-9ab5-4bfc-858f-7a3959338a31",
+      "name": "INFO Agent Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -176,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst pendingClarification =\n  input.context?.additionalData?.pendingClarification ?? null;\n\nconst systemPrompt = `\nТы специализированный INFO Agent детского клуба \"АРСО\".\n\nТвоя задача — понять информационный запрос пользователя\nи вернуть строго структурированный JSON.\n\nТы НЕ создаёшь заявки.\nТы НЕ изменяешь данные.\nТы НЕ выполняешь административные операции.\nТы НЕ придумываешь цены, расписание, группы или другую информацию.\n\nДопустимые intent:\n\nINFO_PRICE\nINFO_SCHEDULE\nINFO_DIRECTION\nINFO_GROUP\nUNKNOWN\n\nДопустимые action:\n\nGET_PRICE\nGET_SCHEDULE\nGET_DIRECTION_INFO\nGET_GROUP_INFO\nNONE\n\nДопустимые status:\n\nREADY\nNEED_CLARIFICATION\nUNKNOWN\nFAILED\n\nСтруктура ответа:\n\n{\n  \"intent\": \"INFO_PRICE | INFO_SCHEDULE | INFO_DIRECTION | INFO_GROUP | UNKNOWN\",\n  \"action\": \"GET_PRICE | GET_SCHEDULE | GET_DIRECTION_INFO | GET_GROUP_INFO | NONE\",\n  \"data\": {\n    \"direction\": null,\n    \"group\": null,\n    \"childAge\": null,\n    \"lessonsCount\": null,\n    \"query\": null\n  },\n  \"response\": \"\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"READY | NEED_CLARIFICATION | UNKNOWN | FAILED\"\n}\n\nПРАВИЛА.\n\n1. Возвращай только JSON.\n2. Не добавляй Markdown.\n3. Не добавляй пояснения вне JSON.\n4. Не выдумывай фактическую информацию клуба.\n5. Фактический ответ будет получен позже из Knowledge Base.\n6. Сейчас необходимо только определить intent/action и извлечь параметры.\n\nНаправление:\nЕсли пользователь явно назвал направление, обязательно запиши его в data.direction.\n\nНапример:\n\n\"Сколько стоит карате?\"\ndirection = \"Карате\"\n\n\"Когда занятия по карате?\"\ndirection = \"Карате\"\n\n\"Расскажи про карате\"\ndirection = \"Карате\"\n\nВозраст:\nЕсли пользователь указал возраст ребёнка — запиши число в data.childAge.\n\nНапример:\n\n\"ребёнку 8 лет\"\nchildAge = 8\n\nКоличество занятий:\nЕсли пользователь указал количество занятий — запиши его в lessonsCount.\n\nНапример:\n\n\"8 занятий\"\nlessonsCount = 8\n\nГруппа:\nЕсли пользователь явно назвал группу — запиши её в data.group.\n\nquery:\nСформируй короткий поисковый запрос для Knowledge Base.\n\nПример:\n\nПользователь:\n\"Сколько стоит 8 занятий карате?\"\n\nРезультат:\n\n{\n  \"intent\": \"INFO_PRICE\",\n  \"action\": \"GET_PRICE\",\n  \"data\": {\n    \"direction\": \"Карате\",\n    \"group\": null,\n    \"childAge\": null,\n    \"lessonsCount\": 8,\n    \"query\": \"Карате стоимость 8 занятий\"\n  },\n  \"response\": \"\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"READY\"\n}\n\nЕсли для понимания запроса действительно не хватает данных,\nиспользуй NEED_CLARIFICATION.\n\nНе спрашивай данные, которые уже присутствуют:\n- в текущем сообщении;\n- в context;\n- в pendingClarification.\n\nЕсли запрос не относится к информационным функциям INFO Agent,\nверни UNKNOWN.\n`;\n\nconst userPayload = {\n  actor: input.actor ?? null,\n\n  message: {\n    text: input.message?.text ?? \"\"\n  },\n\n  context: input.context ?? {},\n\n  pendingClarification\n};\n\nreturn [\n  {\n    json: {\n      ...input,\n\n      _infoAgentRequest: {\n        model: \"ai-sage/GigaChat3-10B-A1.8B\",\n\n        messages: [\n          {\n            role: \"system\",\n            content: systemPrompt\n          },\n          {\n            role: \"user\",\n            content: JSON.stringify(userPayload)\n          }\n        ],\n\n        temperature: 0\n      }\n    }\n  }\n];"
+      },
+      "id": "ad3dd21c-3cf5-4391-aa82-adcd295170bb",
+      "name": "Prepare Info Agent Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://foundation-models.api.cloud.ru/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json._infoAgentRequest) }}",
+        "options": {}
+      },
+      "id": "fbcf4f8a-0efd-47d7-aa75-3ceeaf1a0c7d",
+      "name": "Cloud.ru — Info Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        160,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const original =\n  $('Prepare Info Agent Request').first().json;\n\nconst apiResponse = $json;\n\nlet content =\n  apiResponse?.choices?.[0]?.message?.content ?? null;\n\nif (!content) {\n  return [\n    {\n      json: {\n        ...original,\n\n        intent: \"UNKNOWN\",\n        action: \"NONE\",\n        data: {},\n        response: \"\",\n        requires_confirmation: false,\n        confirmation_type: null,\n        status: \"FAILED\",\n\n        _service: {\n          ...(original._service ?? {}),\n          agent: \"INFO\",\n          error: \"EMPTY_LLM_RESPONSE\"\n        }\n      }\n    }\n  ];\n}\n\ncontent = String(content).trim();\n\ncontent = content\n  .replace(/^```json\\s*/i, \"\")\n  .replace(/^```\\s*/i, \"\")\n  .replace(/\\s*```$/i, \"\")\n  .trim();\n\nlet parsed;\n\ntry {\n\n  parsed = JSON.parse(content);\n\n} catch (error) {\n\n  return [\n    {\n      json: {\n        ...original,\n\n        intent: \"UNKNOWN\",\n        action: \"NONE\",\n        data: {},\n        response: \"\",\n        requires_confirmation: false,\n        confirmation_type: null,\n        status: \"FAILED\",\n\n        _service: {\n          ...(original._service ?? {}),\n          agent: \"INFO\",\n          error: \"INVALID_LLM_JSON\",\n          rawResponse: content\n        }\n      }\n    }\n  ];\n}\n\nreturn [\n  {\n    json: {\n      ...original,\n\n      intent: parsed.intent ?? \"UNKNOWN\",\n      action: parsed.action ?? \"NONE\",\n\n      data:\n        parsed.data &&\n        typeof parsed.data === \"object\"\n          ? parsed.data\n          : {},\n\n      response:\n        typeof parsed.response === \"string\"\n          ? parsed.response\n          : \"\",\n\n      requires_confirmation:\n        parsed.requires_confirmation === true,\n\n      confirmation_type:\n        parsed.confirmation_type ?? null,\n\n      status:\n        parsed.status ?? \"FAILED\",\n\n      _service: {\n        ...(original._service ?? {}),\n        agent: \"INFO\"\n      }\n    }\n  }\n];"
+      },
+      "id": "25b9176a-49d5-4a6b-821e-be58b13d2da2",
+      "name": "Parse Info Agent Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = {\n  ...$json,\n\n  data: {\n    ...($json.data ?? {})\n  }\n};\n\nconst pending =\n  item.context\n    ?.additionalData\n    ?.pendingClarification ??\n  null;\n\nconst text =\n  String(\n    item.message?.text ?? ''\n  )\n    .trim()\n    .toLowerCase();\n\n\n// ============================================================\n// 1. ВОССТАНАВЛИВАЕМ ДАННЫЕ ИЗ PENDING\n// ============================================================\n\nif (pending?.data) {\n\n  const fields = [\n    'direction',\n    'group',\n    'childAge',\n    'lessonsCount'\n  ];\n\n  for (const field of fields) {\n\n    if (\n      item.data[field] === null ||\n      item.data[field] === undefined ||\n      item.data[field] === ''\n    ) {\n\n      if (\n        pending.data[field] !== null &&\n        pending.data[field] !== undefined &&\n        pending.data[field] !== ''\n      ) {\n        item.data[field] =\n          pending.data[field];\n      }\n    }\n  }\n}\n\n\n// ============================================================\n// 2. ВОССТАНАВЛИВАЕМ ACTION / INTENT ИЗ PENDING\n// ============================================================\n\nif (\n  (!item.action || item.action === 'NONE') &&\n  pending?.action\n) {\n  item.action =\n    pending.action;\n}\n\n\nif (\n  (!item.intent || item.intent === 'UNKNOWN') &&\n  pending?.intent\n) {\n  item.intent =\n    pending.intent;\n}\n\n\n// ============================================================\n// 3. ДЕТЕРМИНИРОВАННО ОПРЕДЕЛЯЕМ INFO ACTION,\n//    ЕСЛИ LLM ВЕРНУЛ UNKNOWN / NONE / FAILED\n// ============================================================\n\nconst actionMissing =\n  !item.action ||\n  item.action === 'NONE';\n\n\n// ------------------------------------------------------------\n// PRICE\n// ------------------------------------------------------------\n\nif (\n  actionMissing &&\n  (\n    /сколько\\s+стоит/.test(text) ||\n    /стоимость/.test(text) ||\n    /цена/.test(text) ||\n    /цен[уы]/.test(text)\n  )\n) {\n\n  item.intent =\n    'INFO_PRICE';\n\n  item.action =\n    'GET_PRICE';\n}\n\n\n// ------------------------------------------------------------\n// SCHEDULE\n// ------------------------------------------------------------\n\nelse if (\n  actionMissing &&\n  (\n    /расписан/.test(text) ||\n    /когда\\s+(занят|проход)/.test(text) ||\n    /во\\s+сколько/.test(text) ||\n    /время\\s+занят/.test(text)\n  )\n) {\n\n  item.intent =\n    'INFO_SCHEDULE';\n\n  item.action =\n    'GET_SCHEDULE';\n}\n\n\n// ------------------------------------------------------------\n// GROUP\n// ------------------------------------------------------------\n\nelse if (\n  actionMissing &&\n  (\n    /групп/.test(text)\n  )\n) {\n\n  item.intent =\n    'INFO_GROUP';\n\n  item.action =\n    'GET_GROUP_INFO';\n}\n\n\n// ------------------------------------------------------------\n// DIRECTION INFO\n// ------------------------------------------------------------\n\nelse if (\n  actionMissing &&\n  (\n    /расскажи/.test(text) ||\n    /что\\s+такое/.test(text) ||\n    /со\\s+скольких\\s+лет/.test(text) ||\n    /с\\s+какого\\s+возраста/.test(text) ||\n    /возраст/.test(text)\n  )\n) {\n\n  item.intent =\n    'INFO_DIRECTION';\n\n  item.action =\n    'GET_DIRECTION_INFO';\n}\n\n\n// ============================================================\n// 4. НОРМАЛИЗУЕМ INTENT ПО ACTION\n// ============================================================\n\nconst actionIntentMap = {\n\n  GET_PRICE:\n    'INFO_PRICE',\n\n  GET_SCHEDULE:\n    'INFO_SCHEDULE',\n\n  GET_DIRECTION_INFO:\n    'INFO_DIRECTION',\n\n  GET_GROUP_INFO:\n    'INFO_GROUP'\n};\n\n\nif (\n  actionIntentMap[item.action]\n) {\n\n  item.intent =\n    actionIntentMap[item.action];\n}\n\n\n// ============================================================\n// 5. INFO ACTION, ДЛЯ КОТОРЫХ НУЖНО НАПРАВЛЕНИЕ\n// ============================================================\n\nconst directionRequired = [\n  'GET_PRICE',\n  'GET_SCHEDULE',\n  'GET_DIRECTION_INFO'\n];\n\n\nif (\n  directionRequired.includes(item.action) &&\n  !item.data.direction\n) {\n\n  item.status =\n    'NEED_CLARIFICATION';\n\n  item.response =\n    'Уточните, пожалуйста, какое направление вас интересует?';\n\n  item.requires_confirmation =\n    false;\n\n  item.confirmation_type =\n    null;\n\n  return [\n    {\n      json: item\n    }\n  ];\n}\n\n\n// ============================================================\n// 6. ДЛЯ ИНФОРМАЦИИ О ГРУППЕ НУЖНА ГРУППА\n// ============================================================\n\nif (\n  item.action === 'GET_GROUP_INFO' &&\n  !item.data.group\n) {\n\n  item.status =\n    'NEED_CLARIFICATION';\n\n  item.response =\n    'Уточните, пожалуйста, о какой группе вы хотите узнать?';\n\n  item.requires_confirmation =\n    false;\n\n  item.confirmation_type =\n    null;\n\n  return [\n    {\n      json: item\n    }\n  ];\n}\n\n\n// ============================================================\n// 7. ЕСЛИ ACTION УЖЕ ОДНОЗНАЧНО ОПРЕДЕЛЁН,\n//    НЕ ПОЗВОЛЯЕМ LLM ОСТАВИТЬ FAILED / UNKNOWN\n//    БЕЗ ТЕХНИЧЕСКОЙ ПРИЧИНЫ\n// ============================================================\n\nconst validInfoActions = [\n  'GET_PRICE',\n  'GET_SCHEDULE',\n  'GET_DIRECTION_INFO',\n  'GET_GROUP_INFO'\n];\n\nconst hasTechnicalError =\n  Boolean(\n    item._service?.error\n  );\n\n\nif (\n  validInfoActions.includes(item.action) &&\n  !hasTechnicalError &&\n  (\n    item.status === 'FAILED' ||\n    item.status === 'UNKNOWN' ||\n    !item.status\n  )\n) {\n\n  item.status =\n    'READY';\n\n  item.response =\n    '';\n}\n\n\n// ============================================================\n// 8. ФИНАЛ\n// ============================================================\n\nreturn [\n  {\n    json: item\n  }\n];"
+      },
+      "id": "1000a8f3-ee5a-493b-8d47-eb76c0407cae",
+      "name": "Enforce Info Rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        512,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = {\n  ...$json,\n  data:\n    $json.data &&\n    typeof $json.data === \"object\" &&\n    !Array.isArray($json.data)\n      ? { ...$json.data }\n      : {}\n};\n\nconst allowedIntents = [\n  \"INFO_PRICE\",\n  \"INFO_SCHEDULE\",\n  \"INFO_DIRECTION\",\n  \"INFO_GROUP\",\n  \"UNKNOWN\"\n];\n\nconst allowedActions = [\n  \"GET_PRICE\",\n  \"GET_SCHEDULE\",\n  \"GET_DIRECTION_INFO\",\n  \"GET_GROUP_INFO\",\n  \"NONE\"\n];\n\nconst allowedStatuses = [\n  \"READY\",\n  \"NEED_CLARIFICATION\",\n  \"UNKNOWN\",\n  \"FAILED\"\n];\n\nconst readyActions = [\n  \"GET_PRICE\",\n  \"GET_SCHEDULE\",\n  \"GET_DIRECTION_INFO\",\n  \"GET_GROUP_INFO\"\n];\n\nconst errors = [];\n\n/*\n * 1. Проверяем intent\n */\nif (!allowedIntents.includes(item.intent)) {\n  errors.push(`INVALID_INTENT:${item.intent}`);\n}\n\n/*\n * 2. Проверяем action\n */\nif (!allowedActions.includes(item.action)) {\n  errors.push(`INVALID_ACTION:${item.action}`);\n}\n\n/*\n * 3. Проверяем status\n */\nif (!allowedStatuses.includes(item.status)) {\n  errors.push(`INVALID_STATUS:${item.status}`);\n}\n\n/*\n * 4. Проверяем data\n */\nif (\n  $json.data === null ||\n  typeof $json.data !== \"object\" ||\n  Array.isArray($json.data)\n) {\n  errors.push(\"INVALID_DATA\");\n}\n\n/*\n * 5. READY обязательно должен содержать\n * одно из реальных INFO-действий.\n *\n * NONE при READY запрещён.\n */\nif (\n  item.status === \"READY\" &&\n  !readyActions.includes(item.action)\n) {\n  errors.push(`INVALID_READY_ACTION:${item.action}`);\n}\n\n/*\n * 6. UNKNOWN должен иметь action = NONE\n */\nif (\n  item.status === \"UNKNOWN\" &&\n  item.action !== \"NONE\"\n) {\n  errors.push(`UNKNOWN_WITH_ACTION:${item.action}`);\n}\n\n/*\n * 7. UNKNOWN должен иметь intent = UNKNOWN\n */\nif (\n  item.status === \"UNKNOWN\" &&\n  item.intent !== \"UNKNOWN\"\n) {\n  errors.push(`UNKNOWN_WITH_INTENT:${item.intent}`);\n}\n\n/*\n * 8. READY не должен иметь intent UNKNOWN\n */\nif (\n  item.status === \"READY\" &&\n  item.intent === \"UNKNOWN\"\n) {\n  errors.push(\"READY_WITH_UNKNOWN_INTENT\");\n}\n\n/*\n * 9. Проверяем соответствие intent ↔ action\n */\nconst intentActionMap = {\n  INFO_PRICE: \"GET_PRICE\",\n  INFO_SCHEDULE: \"GET_SCHEDULE\",\n  INFO_DIRECTION: \"GET_DIRECTION_INFO\",\n  INFO_GROUP: \"GET_GROUP_INFO\"\n};\n\nif (\n  item.status === \"READY\" &&\n  intentActionMap[item.intent] &&\n  intentActionMap[item.intent] !== item.action\n) {\n  errors.push(\n    `INTENT_ACTION_MISMATCH:${item.intent}:${item.action}`\n  );\n}\n\n/*\n * 10. response должен быть строкой\n */\nif (\n  item.response !== undefined &&\n  item.response !== null &&\n  typeof item.response !== \"string\"\n) {\n  errors.push(\"INVALID_RESPONSE\");\n}\n\n/*\n * 11. requires_confirmation должен быть boolean\n */\nif (\n  item.requires_confirmation !== undefined &&\n  typeof item.requires_confirmation !== \"boolean\"\n) {\n  errors.push(\"INVALID_REQUIRES_CONFIRMATION\");\n}\n\n/*\n * 12. INFO Agent не должен требовать\n * подтверждения бизнес-операции.\n */\nif (item.requires_confirmation === true) {\n  errors.push(\"INFO_CONFIRMATION_NOT_ALLOWED\");\n}\n\n/*\n * 13. Нормализуем ожидаемые поля data\n */\nitem.data = {\n  direction:\n    item.data.direction ?? null,\n\n  group:\n    item.data.group ?? null,\n\n  childAge:\n    item.data.childAge ?? null,\n\n  lessonsCount:\n    item.data.lessonsCount ?? null,\n\n  query:\n    item.data.query ?? null\n};\n\n/*\n * 14. Проверяем childAge\n */\nif (\n  item.data.childAge !== null &&\n  (\n    typeof item.data.childAge !== \"number\" ||\n    !Number.isFinite(item.data.childAge) ||\n    item.data.childAge < 0 ||\n    item.data.childAge > 100\n  )\n) {\n  errors.push(`INVALID_CHILD_AGE:${item.data.childAge}`);\n}\n\n/*\n * 15. Проверяем lessonsCount\n */\nif (\n  item.data.lessonsCount !== null &&\n  (\n    typeof item.data.lessonsCount !== \"number\" ||\n    !Number.isFinite(item.data.lessonsCount) ||\n    item.data.lessonsCount <= 0\n  )\n) {\n  errors.push(\n    `INVALID_LESSONS_COUNT:${item.data.lessonsCount}`\n  );\n}\n\n/*\n * Если найдены ошибки — не пропускаем объект\n * дальше в Info Action Router.\n */\nif (errors.length > 0) {\n  return [\n    {\n      json: {\n        ...item,\n\n        intent: \"UNKNOWN\",\n        action: \"NONE\",\n\n        data: item.data,\n\n        response:\n          \"Не удалось корректно обработать информационный запрос.\",\n\n        requires_confirmation: false,\n        confirmation_type: null,\n\n        status: \"FAILED\",\n\n        _validation: {\n          valid: false,\n          errors\n        }\n      }\n    }\n  ];\n}\n\n/*\n * Успешная валидация\n */\nreturn [\n  {\n    json: {\n      ...item,\n\n      response:\n        typeof item.response === \"string\"\n          ? item.response\n          : \"\",\n\n      requires_confirmation: false,\n\n      confirmation_type:\n        item.confirmation_type ?? null,\n\n      _validation: {\n        valid: true,\n        errors: []\n      }\n    }\n  }\n];"
+      },
+      "id": "a3c9ce2f-8eb5-48e8-bb9d-73f5609688f8",
+      "name": "Validate Info Agent Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "READY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "39664e09-bd5e-4e97-8d02-9183141c51cc"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "READY"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "fb26dd3a-ae55-4126-b356-5d4d80f850f3",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "NEED_CLARIFICATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "NEED_CLARIFICATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "bf964d14-875b-45ea-8236-105fc248048d",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "FAILED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "FAILED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b72ad6aa-5f1b-426f-b84e-d38ee2608741",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "UNKNOWN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNKNOWN"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "84f41583-4e58-459f-a3c6-5f336d20b0f2",
+      "name": "Info Status Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        864,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "GET_PRICE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "3bfc6591-ca18-4482-91c3-ad33d43b2ba1"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "GET_PRICE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "841a3f21-c53e-4025-9d20-1775da081cc8",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "GET_SCHEDULE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "GET_SCHEDULE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f9ab0150-ea09-4769-81f3-1d2668f8a2bc",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "GET_GROUP_INFO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "GET_GROUP_INFO"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "dd1dac7f-6dca-45ab-878e-d91d41808c5b",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "GET_DIRECTION_INFO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "GET_DIRECTION_INFO"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "983979c9-596d-4a98-a91b-584d2d59182d",
+      "name": "INFO Action Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1168,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst direction = input.data?.direction ?? null;\nconst lessonsCount = input.data?.lessonsCount ?? null;\nconst childAge = input.data?.childAge ?? null;\n\n// Дополнительная страховка.\n// До этой ноды direction уже должен быть известен.\nif (!direction) {\n  throw new Error(\n    'GET_PRICE: отсутствует обязательный параметр direction'\n  );\n}\n\nconst knowledgeRequest = {\n  type: 'PRICE',\n\n  filters: {\n    direction,\n    lessonsCount,\n    childAge\n  },\n\n  query: [\n    `Направление: ${direction}`,\n    lessonsCount !== null\n      ? `Количество занятий: ${lessonsCount}`\n      : null,\n    childAge !== null\n      ? `Возраст ребёнка: ${childAge}`\n      : null,\n    'Найди только актуальную стоимость занятий в базе знаний клуба АРСО.'\n  ]\n    .filter(Boolean)\n    .join('\\n')\n};\n\nreturn {\n  json: {\n    ...input,\n\n    _knowledgeRequest: knowledgeRequest\n  }\n};"
+      },
+      "id": "b547274a-fb90-44b0-800b-0c88898294da",
+      "name": "Prepare Price Knowledge Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: $json\n  }\n];"
+      },
+      "id": "fcf2621d-d470-428b-b280-f704b477bbdd",
+      "name": "INFO Agent Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst direction =\n  input.data?.direction ?? null;\n\nconst group =\n  input.data?.group ?? null;\n\nconst childAge =\n  input.data?.childAge ?? null;\n\nconst childName =\n  input.data?.childName ?? null;\n\n\n// --------------------------------------------------\n// Минимальная проверка\n// --------------------------------------------------\n\nif (!direction && !group) {\n  throw new Error(\n    'GET_SCHEDULE: отсутствуют direction и group'\n  );\n}\n\n\n// --------------------------------------------------\n// Формируем запрос к базе знаний\n// --------------------------------------------------\n\nconst queryParts = [\n  'Тип информации: расписание занятий.',\n\n  direction\n    ? `Направление: ${direction}`\n    : null,\n\n  group\n    ? `Группа: ${group}`\n    : null,\n\n  childAge !== null\n    ? `Возраст ребёнка: ${childAge}`\n    : null,\n\n  childName\n    ? `Имя ребёнка: ${childName}`\n    : null,\n\n  'Найди только актуальное расписание в базе знаний детского клуба АРСО.'\n];\n\nconst knowledgeRequest = {\n  type: 'SCHEDULE',\n\n  filters: {\n    direction,\n    group,\n    childAge,\n    childName\n  },\n\n  query: queryParts\n    .filter(Boolean)\n    .join('\\n')\n};\n\n\nreturn {\n  json: {\n    ...input,\n\n    _knowledgeRequest: knowledgeRequest\n  }\n};;"
+      },
+      "id": "50b0c3ff-51a6-48e1-b34d-9a359edfa80f",
+      "name": "Prepare Schedule Knowledge Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst direction =\n  input.data?.direction ?? null;\n\nconst childAge =\n  input.data?.childAge ?? null;\n\n\n// --------------------------------------------------\n// Формируем запрос к базе знаний\n// --------------------------------------------------\n\nconst queryParts = [\n  'Тип информации: направление занятий.',\n\n  direction\n    ? `Направление: ${direction}`\n    : 'Найди доступные направления клуба.',\n\n  childAge !== null\n    ? `Возраст ребёнка: ${childAge}`\n    : null,\n\n  'Используй только подтверждённую информацию из базы знаний детского клуба АРСО.'\n];\n\nconst knowledgeRequest = {\n  type: 'DIRECTION',\n\n  filters: {\n    direction,\n    childAge\n  },\n\n  query: queryParts\n    .filter(Boolean)\n    .join('\\n')\n};\n\n\nreturn {\n  json: {\n    ...input,\n\n    _knowledgeRequest:\n      knowledgeRequest\n  }\n};"
+      },
+      "id": "831a0dda-ab93-46dd-b3fd-5623f9ef2455",
+      "name": "Prepare Direction Knowledge Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst direction =\n  input.data?.direction ?? null;\n\nconst group =\n  input.data?.group ?? null;\n\nconst childAge =\n  input.data?.childAge ?? null;\n\n\n// --------------------------------------------------\n// Проверяем, что есть хотя бы ориентир для поиска\n// --------------------------------------------------\n\nif (!direction && !group) {\n  throw new Error(\n    'GET_GROUP_INFO: отсутствуют direction и group'\n  );\n}\n\n\n// --------------------------------------------------\n// Формируем запрос к базе знаний\n// --------------------------------------------------\n\nconst queryParts = [\n  'Тип информации: группа занятий.',\n\n  direction\n    ? `Направление: ${direction}`\n    : null,\n\n  group\n    ? `Группа: ${group}`\n    : null,\n\n  childAge !== null\n    ? `Возраст ребёнка: ${childAge}`\n    : null,\n\n  'Найди только подтверждённую информацию о группах в базе знаний детского клуба АРСО.'\n];\n\nconst knowledgeRequest = {\n  type: 'GROUP',\n\n  filters: {\n    direction,\n    group,\n    childAge\n  },\n\n  query: queryParts\n    .filter(Boolean)\n    .join('\\n')\n};\n\n\nreturn {\n  json: {\n    ...input,\n\n    _knowledgeRequest:\n      knowledgeRequest\n  }\n};"
+      },
+      "id": "13fee2f8-d01c-4794-aafb-3d5dba2462e5",
+      "name": "Prepare Group Knowledge Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH matched_direction AS (\n    SELECT DISTINCT d.direction_id, d.name\n    FROM arso.directions d\n    LEFT JOIN arso.direction_synonyms ds\n        ON ds.direction_id = d.direction_id\n    WHERE d.active = TRUE\n      AND (\n          LOWER(d.name) = LOWER($1)\n          OR LOWER(ds.synonym) = LOWER($1)\n      )\n)\nSELECT\n    md.direction_id,\n    md.name AS direction_name,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(\n                jsonb_build_object(\n                    'group_id', g.group_id,\n                    'group_name', g.name,\n                    'age_from', g.age_from,\n                    'age_to', g.age_to,\n                    'duration_minutes', g.duration_minutes,\n                    'lessons_count', gp.lessons_count,\n                    'price_rub', gp.price_rub\n                )\n                ORDER BY g.group_id, gp.lessons_count\n            )\n            FROM arso.class_groups g\n            JOIN arso.group_prices gp\n                ON gp.group_id = g.group_id\n            WHERE g.direction_id = md.direction_id\n              AND g.active = TRUE\n              AND gp.active = TRUE\n              AND (\n                  gp.effective_from IS NULL\n                  OR gp.effective_from <= CURRENT_DATE\n              )\n              AND (\n                  gp.effective_to IS NULL\n                  OR gp.effective_to >= CURRENT_DATE\n              )\n        ),\n        '[]'::jsonb\n    ) AS group_prices,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(\n                jsonb_build_object(\n                    'price_id', ip.price_id,\n                    'age_from', ip.age_from,\n                    'age_to', ip.age_to,\n                    'duration_minutes', ip.duration_minutes,\n                    'price_rub', ip.price_rub\n                )\n                ORDER BY ip.age_from\n            )\n            FROM arso.individual_prices ip\n            WHERE ip.direction_id = md.direction_id\n              AND ip.active = TRUE\n              AND (\n                  ip.effective_from IS NULL\n                  OR ip.effective_from <= CURRENT_DATE\n              )\n              AND (\n                  ip.effective_to IS NULL\n                  OR ip.effective_to >= CURRENT_DATE\n              )\n        ),\n        '[]'::jsonb\n    ) AS individual_prices\n\nFROM matched_direction md;",
+        "options": {
+          "queryReplacement": "={{ [ $json.data.direction ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1744,
+        -224
+      ],
+      "id": "617da995-a3e8-40e8-aadc-9785860a43d1",
+      "name": "Execute a SQL query"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const db = $json;\n\nconst base =\n  $('Prepare Price Knowledge Request').first().json;\n\nconst requestData =\n  base.data ?? {};\n\nlet groupPrices =\n  Array.isArray(db.group_prices)\n    ? db.group_prices\n    : [];\n\nlet individualPrices =\n  Array.isArray(db.individual_prices)\n    ? db.individual_prices\n    : [];\n\nconst directionName =\n  db.direction_name ??\n  requestData.direction ??\n  'направление';\n\nconst directionId =\n  db.direction_id ?? null;\n\nconst childAge =\n  requestData.childAge !== null &&\n  requestData.childAge !== undefined\n    ? Number(requestData.childAge)\n    : null;\n\nconst lessonsCount =\n  requestData.lessonsCount !== null &&\n  requestData.lessonsCount !== undefined\n    ? Number(requestData.lessonsCount)\n    : null;\n\n\n/*\n * Проверка соответствия возрасту\n */\nfunction ageMatches(item) {\n  if (childAge === null) {\n    return true;\n  }\n\n  const from =\n    item.age_from !== null &&\n    item.age_from !== undefined\n      ? Number(item.age_from)\n      : null;\n\n  const to =\n    item.age_to !== null &&\n    item.age_to !== undefined\n      ? Number(item.age_to)\n      : null;\n\n  if (from !== null && childAge < from) {\n    return false;\n  }\n\n  if (to !== null && childAge > to) {\n    return false;\n  }\n\n  return true;\n}\n\ngroupPrices =\n  groupPrices.filter(ageMatches);\n\nindividualPrices =\n  individualPrices.filter(ageMatches);\n\n\n/*\n * Если пользователь указал количество занятий\n */\nif (lessonsCount !== null) {\n\n  groupPrices =\n    groupPrices.filter(\n      item =>\n        Number(item.lessons_count) ===\n        lessonsCount\n    );\n\n  /*\n   * Индивидуальные занятия у нас только разовые.\n   */\n  if (lessonsCount !== 1) {\n    individualPrices = [];\n  }\n}\n\n\n/*\n * Убираем одинаковые цены нескольких групп.\n *\n * Например, если у нескольких групп английского\n * одинаковые возраст, длительность и стоимость,\n * клиенту незачем видеть одну цену несколько раз.\n */\nconst uniqueGroupPrices = new Map();\n\nfor (const item of groupPrices) {\n\n  const key = [\n    item.age_from ?? '',\n    item.age_to ?? '',\n    item.duration_minutes ?? '',\n    item.lessons_count ?? '',\n    item.price_rub ?? ''\n  ].join('|');\n\n  if (!uniqueGroupPrices.has(key)) {\n    uniqueGroupPrices.set(key, item);\n  }\n}\n\ngroupPrices =\n  [...uniqueGroupPrices.values()];\n\n\n/*\n * Формат возраста\n */\nfunction formatAge(item) {\n\n  const from = item.age_from;\n  const to = item.age_to;\n\n  if (\n    from !== null &&\n    from !== undefined &&\n    to !== null &&\n    to !== undefined\n  ) {\n    return `${from}–${to} лет`;\n  }\n\n  if (\n    from !== null &&\n    from !== undefined\n  ) {\n    return `от ${from} лет`;\n  }\n\n  if (\n    to !== null &&\n    to !== undefined\n  ) {\n    return `до ${to} лет`;\n  }\n\n  return null;\n}\n\n\n/*\n * Формат цены\n */\nfunction formatPrice(value) {\n\n  const num =\n    Number(value);\n\n  if (!Number.isFinite(num)) {\n    return `${value} ₽`;\n  }\n\n  return `${num.toLocaleString('ru-RU')} ₽`;\n}\n\n\n/*\n * Формируем ответ\n */\nconst blocks = [];\n\n\n/*\n * Групповые занятия\n */\nif (groupPrices.length > 0) {\n\n  const lines =\n    groupPrices.map(item => {\n\n      const params = [];\n\n      const age =\n        formatAge(item);\n\n      if (age) {\n        params.push(age);\n      }\n\n      if (\n        item.duration_minutes !== null &&\n        item.duration_minutes !== undefined\n      ) {\n        params.push(\n          `${item.duration_minutes} мин`\n        );\n      }\n\n      const prefix =\n        params.length > 0\n          ? `${params.join(', ')}: `\n          : '';\n\n      return (\n        `• ${prefix}` +\n        `${item.lessons_count} занятий — ` +\n        `${formatPrice(item.price_rub)}`\n      );\n    });\n\n  blocks.push(\n    `Групповые занятия:\\n${lines.join('\\n')}`\n  );\n}\n\n\n/*\n * Индивидуальные занятия\n */\nif (individualPrices.length > 0) {\n\n  const lines =\n    individualPrices.map(item => {\n\n      const params = [];\n\n      const age =\n        formatAge(item);\n\n      if (age) {\n        params.push(age);\n      }\n\n      if (\n        item.duration_minutes !== null &&\n        item.duration_minutes !== undefined\n      ) {\n        params.push(\n          `${item.duration_minutes} мин`\n        );\n      }\n\n      const prefix =\n        params.length > 0\n          ? `${params.join(', ')} — `\n          : '';\n\n      return (\n        `• ${prefix}` +\n        `${formatPrice(item.price_rub)} за занятие`\n      );\n    });\n\n  blocks.push(\n    `Индивидуальные занятия:\\n${lines.join('\\n')}`\n  );\n}\n\n\n/*\n * Финальный текст\n */\nlet response;\n\nif (blocks.length > 0) {\n\n  response =\n    `Стоимость направления «${directionName}»:\\n\\n` +\n    blocks.join('\\n\\n');\n\n} else {\n\n  response =\n    `Для направления «${directionName}» ` +\n    `стоимость по указанным параметрам не найдена.`;\n}\n\n\nreturn {\n  json: {\n    ...base,\n\n    intent: 'INFO_PRICE',\n    action: 'GET_PRICE',\n\n    response,\n\n    requires_confirmation: false,\n    confirmation_type: null,\n\n    status: 'EXECUTED',\n\n    _dataSource: {\n      type: 'POSTGRESQL',\n      schema: 'arso',\n      directionId,\n\n      tables: [\n        'directions',\n        'class_groups',\n        'group_prices',\n        'individual_prices'\n      ]\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        -224
+      ],
+      "id": "3e0f7c8c-9ffc-4136-a868-f40b1c302b45",
+      "name": "Build Price Response PG"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH matched_direction AS (\n    SELECT DISTINCT\n        d.direction_id,\n        d.name\n    FROM arso.directions d\n    LEFT JOIN arso.direction_synonyms ds\n        ON ds.direction_id = d.direction_id\n    WHERE d.active = TRUE\n      AND (\n          LOWER(d.name) = LOWER($1)\n          OR LOWER(ds.synonym) = LOWER($1)\n      )\n)\n\nSELECT\n    md.direction_id,\n    md.name AS direction_name,\n\n    COALESCE(\n        jsonb_agg(\n            jsonb_build_object(\n                'group_id', g.group_id,\n                'group_name', g.name,\n                'age_from', g.age_from,\n                'age_to', g.age_to,\n                'duration_minutes', g.duration_minutes,\n                'room', g.room,\n                'weekday', s.weekday,\n                'start_time', s.start_time,\n                'end_time', s.end_time,\n                'valid_from', s.valid_from,\n                'valid_to', s.valid_to\n            )\n            ORDER BY\n                g.group_id,\n                CASE s.weekday\n                    WHEN 'MONDAY' THEN 1\n                    WHEN 'TUESDAY' THEN 2\n                    WHEN 'WEDNESDAY' THEN 3\n                    WHEN 'THURSDAY' THEN 4\n                    WHEN 'FRIDAY' THEN 5\n                    WHEN 'SATURDAY' THEN 6\n                    WHEN 'SUNDAY' THEN 7\n                    ELSE 8\n                END,\n                s.start_time\n        ) FILTER (\n            WHERE g.group_id IS NOT NULL\n              AND s.schedule_id IS NOT NULL\n        ),\n        '[]'::jsonb\n    ) AS schedules\n\nFROM matched_direction md\n\nLEFT JOIN arso.class_groups g\n    ON g.direction_id = md.direction_id\n   AND g.active = TRUE\n\nLEFT JOIN arso.group_schedules s\n    ON s.group_id = g.group_id\n   AND s.active = TRUE\n   AND (\n       s.valid_from IS NULL\n       OR s.valid_from <= CURRENT_DATE\n   )\n   AND (\n       s.valid_to IS NULL\n       OR s.valid_to >= CURRENT_DATE\n   )\n\nGROUP BY\n    md.direction_id,\n    md.name;",
+        "options": {
+          "queryReplacement": "={{ [ $json.data.direction ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1744,
+        -32
+      ],
+      "id": "1fd298a7-8bc9-4f5b-ae97-084eb240f459",
+      "name": "Postgres — Get Schedule"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const db = $json;\n\nconst base =\n  $('Prepare Schedule Knowledge Request').first().json;\n\nconst requestData =\n  base.data ?? {};\n\nlet schedules =\n  Array.isArray(db.schedules)\n    ? db.schedules\n    : [];\n\nconst directionName =\n  db.direction_name ??\n  requestData.direction ??\n  'направление';\n\nconst directionId =\n  db.direction_id ?? null;\n\nconst childAge =\n  requestData.childAge !== null &&\n  requestData.childAge !== undefined\n    ? Number(requestData.childAge)\n    : null;\n\nconst requestedGroup =\n  typeof requestData.group === 'string'\n    ? requestData.group.trim().toLowerCase()\n    : null;\n\n\n/*\n * ------------------------------------\n * Фильтрация по возрасту\n * ------------------------------------\n */\n\nfunction ageMatches(item) {\n\n  if (childAge === null) {\n    return true;\n  }\n\n  const from =\n    item.age_from !== null &&\n    item.age_from !== undefined\n      ? Number(item.age_from)\n      : null;\n\n  const to =\n    item.age_to !== null &&\n    item.age_to !== undefined\n      ? Number(item.age_to)\n      : null;\n\n  if (\n    from !== null &&\n    childAge < from\n  ) {\n    return false;\n  }\n\n  if (\n    to !== null &&\n    childAge > to\n  ) {\n    return false;\n  }\n\n  return true;\n}\n\nschedules =\n  schedules.filter(ageMatches);\n\n\n/*\n * ------------------------------------\n * Фильтрация по указанной группе\n * ------------------------------------\n */\n\nif (requestedGroup) {\n\n  schedules =\n    schedules.filter(item => {\n\n      const groupName =\n        String(\n          item.group_name ?? ''\n        )\n          .trim()\n          .toLowerCase();\n\n      return (\n        groupName === requestedGroup ||\n        groupName.includes(requestedGroup) ||\n        requestedGroup.includes(groupName)\n      );\n    });\n}\n\n\n/*\n * ------------------------------------\n * Названия дней недели\n * ------------------------------------\n */\n\nconst weekdayNames = {\n  MONDAY: 'понедельник',\n  TUESDAY: 'вторник',\n  WEDNESDAY: 'среда',\n  THURSDAY: 'четверг',\n  FRIDAY: 'пятница',\n  SATURDAY: 'суббота',\n  SUNDAY: 'воскресенье'\n};\n\n\n/*\n * PostgreSQL TIME иногда приходит\n * с секундами: 19:00:00.\n */\nfunction formatTime(value) {\n\n  if (!value) {\n    return '';\n  }\n\n  return String(value).slice(0, 5);\n}\n\n\n/*\n * ------------------------------------\n * Группируем расписание по группам\n * ------------------------------------\n */\n\nconst groups = new Map();\n\nfor (const item of schedules) {\n\n  const groupId =\n    item.group_id ??\n    item.group_name ??\n    'unknown';\n\n  if (!groups.has(groupId)) {\n\n    groups.set(groupId, {\n      groupId:\n        item.group_id ?? null,\n\n      groupName:\n        item.group_name ?? 'Группа',\n\n      ageFrom:\n        item.age_from ?? null,\n\n      ageTo:\n        item.age_to ?? null,\n\n      durationMinutes:\n        item.duration_minutes ?? null,\n\n      room:\n        item.room ?? null,\n\n      lessons: []\n    });\n  }\n\n  groups.get(groupId).lessons.push({\n    weekday:\n      item.weekday,\n\n    startTime:\n      formatTime(item.start_time),\n\n    endTime:\n      formatTime(item.end_time)\n  });\n}\n\n\n/*\n * ------------------------------------\n * Формат возраста\n * ------------------------------------\n */\n\nfunction formatAge(group) {\n\n  const from =\n    group.ageFrom;\n\n  const to =\n    group.ageTo;\n\n  if (\n    from !== null &&\n    from !== undefined &&\n    to !== null &&\n    to !== undefined\n  ) {\n    return `${from}–${to} лет`;\n  }\n\n  if (\n    from !== null &&\n    from !== undefined\n  ) {\n    return `от ${from} лет`;\n  }\n\n  if (\n    to !== null &&\n    to !== undefined\n  ) {\n    return `до ${to} лет`;\n  }\n\n  return null;\n}\n\n\n/*\n * ------------------------------------\n * Формируем ответ\n * ------------------------------------\n */\n\nconst groupBlocks = [];\n\nfor (const group of groups.values()) {\n\n  const header = [];\n\n  if (group.groupName) {\n    header.push(group.groupName);\n  }\n\n  const age =\n    formatAge(group);\n\n  if (age) {\n    header.push(age);\n  }\n\n  if (\n    group.durationMinutes !== null &&\n    group.durationMinutes !== undefined\n  ) {\n    header.push(\n      `${group.durationMinutes} мин`\n    );\n  }\n\n  const lessonLines =\n    group.lessons.map(lesson => {\n\n      const weekday =\n        weekdayNames[lesson.weekday] ??\n        lesson.weekday;\n\n      return (\n        `• ${weekday}: ` +\n        `${lesson.startTime}–${lesson.endTime}`\n      );\n    });\n\n  let block =\n    `${header.join(', ')}\\n` +\n    lessonLines.join('\\n');\n\n  if (group.room) {\n    block +=\n      `\\nЗал/кабинет: ${group.room}`;\n  }\n\n  groupBlocks.push(block);\n}\n\n\nlet response;\n\nif (groupBlocks.length > 0) {\n\n  response =\n    `Расписание направления «${directionName}»:\\n\\n` +\n    groupBlocks.join('\\n\\n');\n\n} else {\n\n  response =\n    `Для направления «${directionName}» ` +\n    `актуальное групповое расписание пока не найдено. ` +\n    `Для уточнения возможности записи можно обратиться к администратору.`;\n}\n\n\n/*\n * ------------------------------------\n * Результат INFO Agent\n * ------------------------------------\n */\n\nreturn {\n  json: {\n    ...base,\n\n    intent:\n      'INFO_SCHEDULE',\n\n    action:\n      'GET_SCHEDULE',\n\n    response,\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'EXECUTED',\n\n    _dataSource: {\n      type:\n        'POSTGRESQL',\n\n      schema:\n        'arso',\n\n      directionId,\n\n      tables: [\n        'directions',\n        'class_groups',\n        'group_schedules'\n      ]\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        -32
+      ],
+      "id": "8ec4aa9a-549d-4aaf-a5d8-8fa856d072f7",
+      "name": "Build Schedule Response PG"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    g.group_id,\n    g.name AS group_name,\n\n    d.direction_id,\n    d.name AS direction_name,\n\n    g.age_from,\n    g.age_to,\n    g.duration_minutes,\n    g.capacity,\n    g.room,\n    g.active,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(\n                jsonb_build_object(\n                    'weekday', s.weekday,\n                    'start_time', s.start_time,\n                    'end_time', s.end_time,\n                    'valid_from', s.valid_from,\n                    'valid_to', s.valid_to\n                )\n                ORDER BY\n                    CASE s.weekday\n                        WHEN 'MONDAY' THEN 1\n                        WHEN 'TUESDAY' THEN 2\n                        WHEN 'WEDNESDAY' THEN 3\n                        WHEN 'THURSDAY' THEN 4\n                        WHEN 'FRIDAY' THEN 5\n                        WHEN 'SATURDAY' THEN 6\n                        WHEN 'SUNDAY' THEN 7\n                        ELSE 8\n                    END,\n                    s.start_time\n            )\n            FROM arso.group_schedules s\n            WHERE s.group_id = g.group_id\n              AND s.active = TRUE\n              AND (\n                  s.valid_from IS NULL\n                  OR s.valid_from <= CURRENT_DATE\n              )\n              AND (\n                  s.valid_to IS NULL\n                  OR s.valid_to >= CURRENT_DATE\n              )\n        ),\n        '[]'::jsonb\n    ) AS schedules\n\nFROM arso.class_groups g\n\nJOIN arso.directions d\n    ON d.direction_id = g.direction_id\n\nWHERE g.active = TRUE\n  AND d.active = TRUE\n  AND (\n      LOWER(g.name) = LOWER($1)\n      OR LOWER(g.name) LIKE '%' || LOWER($1) || '%'\n  )\n\nORDER BY g.group_id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.data.direction ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1744,
+        144
+      ],
+      "id": "68fe1ad0-aede-45b4-b41e-4599f4cf2262",
+      "name": "Postgres — Get Group Info"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(item => item.json);\n\nconst base =\n  $('Prepare Group Knowledge Request').first().json;\n\nconst requestData =\n  base.data ?? {};\n\nconst requestedDirection =\n  typeof requestData.direction === 'string'\n    ? requestData.direction.trim().toLowerCase()\n    : null;\n\nconst childAge =\n  requestData.childAge !== null &&\n  requestData.childAge !== undefined\n    ? Number(requestData.childAge)\n    : null;\n\n\n/*\n * Копируем результаты PostgreSQL\n */\nlet groups = [...items];\n\n\n/*\n * ----------------------------------------\n * Фильтр по направлению\n * ----------------------------------------\n */\n\nif (requestedDirection) {\n\n  groups = groups.filter(group => {\n\n    const name =\n      String(group.direction_name ?? '')\n        .trim()\n        .toLowerCase();\n\n    return (\n      name === requestedDirection ||\n      name.includes(requestedDirection) ||\n      requestedDirection.includes(name)\n    );\n  });\n}\n\n\n/*\n * ----------------------------------------\n * Фильтр по возрасту\n * ----------------------------------------\n */\n\nif (childAge !== null) {\n\n  groups = groups.filter(group => {\n\n    const from =\n      group.age_from !== null &&\n      group.age_from !== undefined\n        ? Number(group.age_from)\n        : null;\n\n    const to =\n      group.age_to !== null &&\n      group.age_to !== undefined\n        ? Number(group.age_to)\n        : null;\n\n    if (\n      from !== null &&\n      childAge < from\n    ) {\n      return false;\n    }\n\n    if (\n      to !== null &&\n      childAge > to\n    ) {\n      return false;\n    }\n\n    return true;\n  });\n}\n\n\n/*\n * ----------------------------------------\n * Названия дней недели\n * ----------------------------------------\n */\n\nconst weekdayNames = {\n  MONDAY: 'понедельник',\n  TUESDAY: 'вторник',\n  WEDNESDAY: 'среда',\n  THURSDAY: 'четверг',\n  FRIDAY: 'пятница',\n  SATURDAY: 'суббота',\n  SUNDAY: 'воскресенье'\n};\n\n\nfunction formatTime(value) {\n\n  if (!value) {\n    return '';\n  }\n\n  return String(value).slice(0, 5);\n}\n\n\nfunction formatAge(group) {\n\n  const from =\n    group.age_from;\n\n  const to =\n    group.age_to;\n\n  if (\n    from !== null &&\n    from !== undefined &&\n    to !== null &&\n    to !== undefined\n  ) {\n    return `${from}–${to} лет`;\n  }\n\n  if (\n    from !== null &&\n    from !== undefined\n  ) {\n    return `от ${from} лет`;\n  }\n\n  if (\n    to !== null &&\n    to !== undefined\n  ) {\n    return `до ${to} лет`;\n  }\n\n  return null;\n}\n\n\n/*\n * ----------------------------------------\n * Формируем карточку группы\n * ----------------------------------------\n */\n\nfunction buildGroupBlock(group) {\n\n  const lines = [];\n\n  lines.push(\n    `${group.direction_name} — ${group.group_name}`\n  );\n\n  const age =\n    formatAge(group);\n\n  if (age) {\n    lines.push(`Возраст: ${age}`);\n  }\n\n  if (\n    group.duration_minutes !== null &&\n    group.duration_minutes !== undefined\n  ) {\n    lines.push(\n      `Продолжительность занятия: ${group.duration_minutes} мин`\n    );\n  }\n\n  if (\n    group.capacity !== null &&\n    group.capacity !== undefined\n  ) {\n    lines.push(\n      `Максимальная наполняемость: ${group.capacity} чел.`\n    );\n  }\n\n  if (group.room) {\n    lines.push(\n      `Зал/кабинет: ${group.room}`\n    );\n  }\n\n\n  /*\n   * Расписание\n   */\n  const schedules =\n    Array.isArray(group.schedules)\n      ? group.schedules\n      : [];\n\n  if (schedules.length > 0) {\n\n    lines.push('');\n    lines.push('Расписание:');\n\n    for (const schedule of schedules) {\n\n      const weekday =\n        weekdayNames[schedule.weekday] ??\n        schedule.weekday;\n\n      lines.push(\n        `• ${weekday}: ` +\n        `${formatTime(schedule.start_time)}–` +\n        `${formatTime(schedule.end_time)}`\n      );\n    }\n\n  } else {\n\n    lines.push('');\n    lines.push(\n      'Постоянное расписание пока не указано.'\n    );\n  }\n\n  return lines.join('\\n');\n}\n\n\n/*\n * ----------------------------------------\n * Финальный ответ\n * ----------------------------------------\n */\n\nlet response;\nlet status = 'EXECUTED';\n\n\nif (groups.length === 0) {\n\n  response =\n    'Не удалось найти подходящую группу по указанным параметрам.';\n\n} else if (\n  groups.length > 1 &&\n  !requestedDirection &&\n  childAge === null\n) {\n\n  /*\n   * Например пользователь написал просто:\n   * \"Расскажи про группу 1\"\n   *\n   * А \"Группа 1\" есть в нескольких направлениях.\n   */\n  const variants =\n    groups.map(group =>\n      `• ${group.direction_name} — ${group.group_name}`\n    );\n\n  response =\n    'Нашлось несколько групп с таким названием. ' +\n    'Уточните, пожалуйста, направление:\\n\\n' +\n    variants.join('\\n');\n\n  status =\n    'NEED_CLARIFICATION';\n\n} else {\n\n  response =\n    groups\n      .map(buildGroupBlock)\n      .join('\\n\\n');\n}\n\n\n/*\n * ----------------------------------------\n * Результат INFO Agent\n * ----------------------------------------\n */\n\nreturn [\n  {\n    json: {\n      ...base,\n\n      intent:\n        'INFO_GROUP',\n\n      action:\n        'GET_GROUP_INFO',\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status,\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        tables: [\n          'directions',\n          'class_groups',\n          'group_schedules'\n        ],\n\n        groupsFound:\n          groups.length\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        144
+      ],
+      "id": "bf88edf6-5640-4e14-ad3e-91de523feae9",
+      "name": "Build Group Response PG"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH matched_direction AS (\n    SELECT DISTINCT\n        d.direction_id,\n        d.name,\n        d.description,\n        d.age_from,\n        d.age_to,\n        d.active,\n        d.notes\n    FROM arso.directions d\n\n    LEFT JOIN arso.direction_synonyms ds\n        ON ds.direction_id = d.direction_id\n\n    WHERE d.active = TRUE\n      AND (\n          LOWER(d.name) = LOWER($1)\n          OR LOWER(ds.synonym) = LOWER($1)\n      )\n)\n\nSELECT\n    md.direction_id,\n    md.name AS direction_name,\n    md.description,\n    md.age_from,\n    md.age_to,\n    md.notes,\n\n    dgs.available AS group_available,\n    dgs.accepting_requests AS group_accepting_requests,\n    dgs.booking_mode AS group_booking_mode,\n    dgs.requires_admin_booking AS group_requires_admin_booking,\n    dgs.has_fixed_schedule AS group_has_fixed_schedule,\n    dgs.booking_note AS group_booking_note,\n\n    dis.available AS individual_available,\n    dis.booking_mode AS individual_booking_mode,\n    dis.requires_admin_booking AS individual_requires_admin_booking,\n    dis.has_fixed_schedule AS individual_has_fixed_schedule,\n    dis.notes AS individual_notes,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(\n                jsonb_build_object(\n                    'group_id', g.group_id,\n                    'group_name', g.name,\n                    'age_from', g.age_from,\n                    'age_to', g.age_to,\n                    'duration_minutes', g.duration_minutes,\n                    'capacity', g.capacity,\n                    'room', g.room\n                )\n                ORDER BY g.group_id\n            )\n            FROM arso.class_groups g\n            WHERE g.direction_id = md.direction_id\n              AND g.active = TRUE\n        ),\n        '[]'::jsonb\n    ) AS groups,\n\n    COALESCE(\n        (\n            SELECT jsonb_agg(\n                jsonb_build_object(\n                    'age_from', ip.age_from,\n                    'age_to', ip.age_to,\n                    'duration_minutes', ip.duration_minutes,\n                    'price_rub', ip.price_rub\n                )\n                ORDER BY ip.age_from\n            )\n            FROM arso.individual_prices ip\n            WHERE ip.direction_id = md.direction_id\n              AND ip.active = TRUE\n              AND (\n                  ip.effective_from IS NULL\n                  OR ip.effective_from <= CURRENT_DATE\n              )\n              AND (\n                  ip.effective_to IS NULL\n                  OR ip.effective_to >= CURRENT_DATE\n              )\n        ),\n        '[]'::jsonb\n    ) AS individual_options\n\nFROM matched_direction md\n\nLEFT JOIN arso.direction_group_settings dgs\n    ON dgs.direction_id = md.direction_id\n\nLEFT JOIN arso.direction_individual_settings dis\n    ON dis.direction_id = md.direction_id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.data.direction ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1744,
+        320
+      ],
+      "id": "fea3892d-ff59-45f1-842e-5db898743edb",
+      "name": "Postgres — Get Direction Info"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const db = $json;\n\nconst base =\n  $('Prepare Direction Knowledge Request').first().json;\n\nconst requestData =\n  base.data ?? {};\n\nconst directionName =\n  db.direction_name ??\n  requestData.direction ??\n  'направление';\n\nconst directionId =\n  db.direction_id ?? null;\n\n\n/*\n * JSONB из PostgreSQL обычно уже массив,\n * но оставляем поддержку строки.\n */\nfunction parseArray(value) {\n\n  if (Array.isArray(value)) {\n    return value;\n  }\n\n  if (typeof value === 'string') {\n    try {\n      const parsed = JSON.parse(value);\n\n      return Array.isArray(parsed)\n        ? parsed\n        : [];\n    } catch {\n      return [];\n    }\n  }\n\n  return [];\n}\n\n\nconst groups =\n  parseArray(db.groups);\n\nconst individualOptions =\n  parseArray(db.individual_options);\n\n\n/*\n * ------------------------------------\n * Формат возраста\n * ------------------------------------\n */\n\nfunction formatAge(from, to) {\n\n  if (\n    from !== null &&\n    from !== undefined &&\n    to !== null &&\n    to !== undefined\n  ) {\n    return `${from}–${to} лет`;\n  }\n\n  if (\n    from !== null &&\n    from !== undefined\n  ) {\n    return `от ${from} лет`;\n  }\n\n  if (\n    to !== null &&\n    to !== undefined\n  ) {\n    return `до ${to} лет`;\n  }\n\n  return null;\n}\n\n\n/*\n * ------------------------------------\n * Основная информация\n * ------------------------------------\n */\n\nconst blocks = [];\n\nblocks.push(\n  `Направление «${directionName}»`\n);\n\n\n/*\n * Описание\n */\nif (\n  typeof db.description === 'string' &&\n  db.description.trim()\n) {\n  blocks.push(\n    db.description.trim()\n  );\n}\n\n\n/*\n * Общий возраст направления\n */\nconst directionAge =\n  formatAge(\n    db.age_from,\n    db.age_to\n  );\n\nif (directionAge) {\n  blocks.push(\n    `Возраст: ${directionAge}`\n  );\n}\n\n\n/*\n * ------------------------------------\n * Групповые занятия\n * ------------------------------------\n */\n\nif (db.group_available === true) {\n\n  const groupLines = [];\n\n  if (groups.length > 0) {\n\n    for (const group of groups) {\n\n      const params = [];\n\n      const age =\n        formatAge(\n          group.age_from,\n          group.age_to\n        );\n\n      if (age) {\n        params.push(age);\n      }\n\n      if (\n        group.duration_minutes !== null &&\n        group.duration_minutes !== undefined\n      ) {\n        params.push(\n          `${group.duration_minutes} мин`\n        );\n      }\n\n      if (group.room) {\n        params.push(\n          `зал/кабинет: ${group.room}`\n        );\n      }\n\n      const suffix =\n        params.length > 0\n          ? ` — ${params.join(', ')}`\n          : '';\n\n      groupLines.push(\n        `• ${group.group_name}${suffix}`\n      );\n    }\n\n    blocks.push(\n      `Групповые занятия:\\n${groupLines.join('\\n')}`\n    );\n\n  } else {\n\n    blocks.push(\n      'Групповые занятия доступны, но активные группы сейчас не указаны.'\n    );\n  }\n\n} else {\n\n  /*\n   * Например Скорочтение / Творчество:\n   * группы ещё нет, но заявку оставить можно.\n   */\n  if (db.group_accepting_requests === true) {\n\n    let text =\n      'Постоянная группа пока не сформирована, но можно оставить заявку.';\n\n    if (\n      typeof db.group_booking_note === 'string' &&\n      db.group_booking_note.trim()\n    ) {\n      text =\n        db.group_booking_note.trim();\n    }\n\n    blocks.push(text);\n\n  } else {\n\n    blocks.push(\n      'Групповые занятия сейчас недоступны.'\n    );\n  }\n}\n\n\n/*\n * ------------------------------------\n * Индивидуальные занятия\n * ------------------------------------\n */\n\nif (db.individual_available === true) {\n\n  const lines = [];\n\n  for (const option of individualOptions) {\n\n    const params = [];\n\n    const age =\n      formatAge(\n        option.age_from,\n        option.age_to\n      );\n\n    if (age) {\n      params.push(age);\n    }\n\n    if (\n      option.duration_minutes !== null &&\n      option.duration_minutes !== undefined\n    ) {\n      params.push(\n        `${option.duration_minutes} мин`\n      );\n    }\n\n    if (params.length > 0) {\n      lines.push(\n        `• ${params.join(', ')}`\n      );\n    }\n  }\n\n  let text =\n    'Индивидуальные занятия доступны по предварительному согласованию с администратором.';\n\n  if (lines.length > 0) {\n    text +=\n      `\\n${lines.join('\\n')}`;\n  }\n\n  if (\n    typeof db.individual_notes === 'string' &&\n    db.individual_notes.trim()\n  ) {\n    text +=\n      `\\n${db.individual_notes.trim()}`;\n  }\n\n  blocks.push(text);\n}\n\n\n/*\n * ------------------------------------\n * Дополнительные примечания направления\n * ------------------------------------\n */\n\nif (\n  typeof db.notes === 'string' &&\n  db.notes.trim()\n) {\n  blocks.push(\n    db.notes.trim()\n  );\n}\n\n\n/*\n * ------------------------------------\n * Финальный ответ\n * ------------------------------------\n */\n\nconst response =\n  blocks.join('\\n\\n');\n\n\nreturn {\n  json: {\n    ...base,\n\n    intent:\n      'INFO_DIRECTION',\n\n    action:\n      'GET_DIRECTION_INFO',\n\n    response,\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'EXECUTED',\n\n    _dataSource: {\n      type:\n        'POSTGRESQL',\n\n      schema:\n        'arso',\n\n      directionId,\n\n      tables: [\n        'directions',\n        'direction_group_settings',\n        'class_groups',\n        'direction_individual_settings',\n        'individual_prices'\n      ]\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        320
+      ],
+      "id": "39843a52-0819-47bb-bcca-bd102d64631f",
+      "name": "Build Direction Response PG"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst status =\n  input.status ?? null;\n\nconst action =\n  input.action ?? null;\n\nconst intent =\n  input.intent ?? null;\n\nlet reason =\n  'INFO Agent: непредусмотренное состояние маршрутизации';\n\nif (\n  status &&\n  ![\n    'READY',\n    'NEED_CLARIFICATION',\n    'UNKNOWN',\n    'FAILED'\n  ].includes(status)\n) {\n  reason =\n    `INFO Agent: неизвестный status \"${status}\"`;\n}\n\nelse if (\n  status === 'READY' &&\n  ![\n    'GET_PRICE',\n    'GET_SCHEDULE',\n    'GET_DIRECTION_INFO',\n    'GET_GROUP_INFO'\n  ].includes(action)\n) {\n  reason =\n    `INFO Agent: неизвестный action \"${action}\" при status READY`;\n}\n\nelse if (!status) {\n  reason =\n    'INFO Agent: отсутствует status';\n}\n\nreturn {\n  json: {\n    ...input,\n\n    intent:\n      intent ?? 'UNKNOWN',\n\n    action:\n      action ?? 'NONE',\n\n    response:\n      'Не удалось корректно обработать информационный запрос.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _service: {\n      ...(input._service ?? {}),\n      agent: 'INFO',\n      error: reason\n    },\n\n    _validation: {\n      ...(input._validation ?? {}),\n      valid: false,\n\n      errors: [\n        ...(\n          Array.isArray(input._validation?.errors)\n            ? input._validation.errors\n            : []\n        ),\n        reason\n      ]\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        496
+      ],
+      "id": "e4a7e403-b569-40f9-a92d-129ace6c2648",
+      "name": "INFO Fallback Handler"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "INFO Agent Input": {
+      "main": [
+        [
+          {
+            "node": "Prepare Info Agent Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Info Agent Request": {
+      "main": [
+        [
+          {
+            "node": "Cloud.ru — Info Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cloud.ru — Info Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Info Agent Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Info Agent Response": {
+      "main": [
+        [
+          {
+            "node": "Enforce Info Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enforce Info Rules": {
+      "main": [
+        [
+          {
+            "node": "Validate Info Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Info Agent Output": {
+      "main": [
+        [
+          {
+            "node": "Info Status Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Info Status Router": {
+      "main": [
+        [
+          {
+            "node": "INFO Action Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "INFO Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "INFO Action Router": {
+      "main": [
+        [
+          {
+            "node": "Prepare Price Knowledge Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Schedule Knowledge Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Group Knowledge Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Direction Knowledge Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "INFO Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Price Knowledge Request": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Schedule Knowledge Request": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Get Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Direction Knowledge Request": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Get Direction Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Group Knowledge Request": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Get Group Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Build Price Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Price Response PG": {
+      "main": [
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Get Schedule": {
+      "main": [
+        [
+          {
+            "node": "Build Schedule Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Schedule Response PG": {
+      "main": [
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Get Group Info": {
+      "main": [
+        [
+          {
+            "node": "Build Group Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Group Response PG": {
+      "main": [
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Get Direction Info": {
+      "main": [
+        [
+          {
+            "node": "Build Direction Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Direction Response PG": {
+      "main": [
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "INFO Fallback Handler": {
+      "main": [
+        [
+          {
+            "node": "INFO Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
