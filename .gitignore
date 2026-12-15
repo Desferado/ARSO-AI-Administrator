@@ -1,0 +1,31 @@
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*
+*secret*
+*token*
+# Local n8n state and data
+.n8n/
+n8n_data/
+postgres_data/
+pgdata/
+*.sqlite
+*.db
+# Database dumps and backups
+*.dump
+*.backup
+*.bak
+*.sql.gz
+*.zip
+# Logs and temporary files
+*.log
+tmp/
+temp/
+.DS_Store
+Thumbs.db
+# Review any n8n JSON export before committing; JSON is not globally ignored.
