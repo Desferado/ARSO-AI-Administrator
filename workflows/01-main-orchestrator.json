@@ -1,0 +1,2137 @@
+{
+  "name": "ARSO club",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -256,
+        544
+      ],
+      "id": "1f85ffa1-e2ae-4b95-b5c0-34f0a654a203",
+      "name": "Telegram Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const msg = $json.message;\n\nreturn [\n  {\n    json: {\n      actor: {\n        id: `tg:${msg.from.id}`,\n        role: \"CLIENT\"\n      },\n      message: {\n        text: msg.text ?? \"\"\n      },\n      context: {\n        clientId: null,\n        conversationId: `tg:${msg.chat.id}`,\n        children: [],\n        applications: [],\n        activeDirections: [],\n        additionalData: {}\n      },\n      meta: {\n        source: \"TELEGRAM\",\n        externalUserId: String(msg.from.id),\n        externalMessageId: String(msg.message_id)\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        640
+      ],
+      "id": "06686588-c48f-4706-8ae7-eaf38f3adb78",
+      "name": "Normalize Telegram Input"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const data = $json;\n\n// Telegram ID администраторов клуба.\n// ВАЖНО: сюда вписываются реальные Telegram User ID администраторов.\nconst ADMIN_TELEGRAM_IDS = [\n  \"REPLACE_WITH_ADMIN_TELEGRAM_ID\"\n  // \"987654321\",\n  // \"555666777\"\n];\n\nconst telegramUserId = String(data.meta.externalUserId);\n\nconst isAdmin = ADMIN_TELEGRAM_IDS.includes(telegramUserId);\n\ndata.actor.role = isAdmin ? \"ADMIN\" : \"CLIENT\";\n\nreturn {\n  json: data\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        640
+      ],
+      "id": "7b8e49ce-6320-4169-96be-eb3ed526d3c1",
+      "name": "Resolve Role"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const data = $json;\n\nreturn {\n  json: {\n    actor: {\n      id: data.actor?.id ?? null,\n      role: data.actor?.role ?? \"CLIENT\"\n    },\n\n    message: {\n      text: data.message?.text ?? \"\"\n    },\n\n    context: {\n      clientId: data.context?.clientId ?? null,\n      conversationId: data.context?.conversationId ?? null,\n      children: data.context?.children ?? [],\n      applications: data.context?.applications ?? [],\n      activeDirections: data.context?.activeDirections ?? [],\n      additionalData: data.context?.additionalData ?? {}\n    },\n\n    meta: {\n      source: data.meta?.source ?? \"TELEGRAM\",\n      externalUserId: data.meta?.externalUserId ?? null,\n      externalMessageId: data.meta?.externalMessageId ?? null\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        832
+      ],
+      "id": "91135f0f-199e-44e4-aa61-1d93a22a01c9",
+      "name": "Prepare AI Input"
+    },
+    {
+      "parameters": {
+        "chatId": "=={{\n  $json.meta?.externalUserId ??\n  $json.telegramChatId ??\n  $json._dialogMemory?.telegramChatId ??\n  $json._error?.telegramChatId ??\n  $('Telegram Trigger').first().json.message.chat.id\n}}",
+        "text": "=={{\n  String(\n    $json.response ??\n    $json.lastResponse ??\n    $json._dialogMemory?.lastResponse ??\n    ''\n  )\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n}}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3312,
+        656
+      ],
+      "id": "4bb8a144-da96-4eb9-a436-f0f2e8074b18",
+      "name": "Telegram — Send Response"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json;\n\nreturn {\n  json: {\n    ...data,\n\n    _config: {\n      adminTelegramChatIds: [\n        \"REPLACE_WITH_ADMIN_TELEGRAM_ID\"\n      ],\n\n      knowledgeBaseVersionId:\n        \"ВСТАВЬ_СЮДА_ID_АКТУАЛЬНОЙ_ВЕРСИИ_KB\"\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        640
+      ],
+      "id": "7a77fc23-8003-41bb-8031-e4b764f1220f",
+      "name": "Project Config"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RELINK_ARSO_DIALOG_CONTEXT",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "keyValue": "={{ $json.context.conversationId }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        640
+      ],
+      "id": "93fb56d1-949d-401b-9ac0-6091c86352c9",
+      "name": "Data Table — Load Dialog Context",
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "/*\n * ============================================================\n * APPLY DIALOG CONTEXT\n * ============================================================\n *\n * Задача:\n * 1. взять текущий Telegram-запрос;\n * 2. прочитать найденную запись ARSO Dialog Context;\n * 3. проверить TTL;\n * 4. восстановить pendingClarification;\n * 5. поддержать SINGLE и MULTI.\n */\n\n\n/*\n * ------------------------------------------------------------\n * 1. Текущий пользовательский запрос\n * ------------------------------------------------------------\n *\n * Data Table может вернуть только содержимое строки,\n * поэтому исходный запрос безопаснее взять из Project Config.\n */\n\nconst base =\n  $('Project Config').first().json;\n\nconst memoryRow =\n  $json ?? {};\n\n\n/*\n * ------------------------------------------------------------\n * 2. Исходный context\n * ------------------------------------------------------------\n */\n\nconst context = {\n  ...(base.context ?? {}),\n\n  additionalData: {\n    ...(base.context?.additionalData ?? {})\n  }\n};\n\n\n/*\n * По умолчанию никакого активного уточнения нет.\n */\ncontext.additionalData.pendingClarification =\n  null;\n\n\n/*\n * ------------------------------------------------------------\n * 3. Проверяем, действительно ли Data Table нашла запись\n * ------------------------------------------------------------\n */\n\nconst hasMemory =\n  memoryRow &&\n  (\n    memoryRow.conversationId ||\n    memoryRow.dataJson ||\n    memoryRow.intent ||\n    memoryRow.action ||\n    memoryRow.status\n  );\n\n\nif (!hasMemory) {\n\n  return {\n    json: {\n      ...base,\n      context,\n\n      _dialogContext: {\n        loaded: false,\n        expired: false,\n        type: null\n      }\n    }\n  };\n}\n\n\n/*\n * ------------------------------------------------------------\n * 4. Проверка TTL\n * ------------------------------------------------------------\n */\n\nlet expired = false;\n\nif (memoryRow.expiresAt) {\n\n  const expiresAt =\n    new Date(memoryRow.expiresAt);\n\n  if (\n    !Number.isNaN(expiresAt.getTime()) &&\n    expiresAt.getTime() <= Date.now()\n  ) {\n    expired = true;\n  }\n}\n\n\nif (expired) {\n\n  return {\n    json: {\n      ...base,\n      context,\n\n      _dialogContext: {\n        loaded: false,\n        expired: true,\n        type: null\n      }\n    }\n  };\n}\n\n\n/*\n * ------------------------------------------------------------\n * 5. Разбираем dataJson\n * ------------------------------------------------------------\n */\n\nlet savedData = null;\n\nif (memoryRow.dataJson !== null &&\n    memoryRow.dataJson !== undefined &&\n    memoryRow.dataJson !== '') {\n\n  if (\n    typeof memoryRow.dataJson === 'object'\n  ) {\n\n    savedData =\n      memoryRow.dataJson;\n\n  } else {\n\n    try {\n\n      savedData =\n        JSON.parse(\n          String(memoryRow.dataJson)\n        );\n\n    } catch (error) {\n\n      /*\n       * Если старое значение не является JSON,\n       * не ломаем весь workflow.\n       */\n      savedData = null;\n    }\n  }\n}\n\n\n/*\n * ------------------------------------------------------------\n * 6. MULTI\n * ------------------------------------------------------------\n *\n * Новый Prepare Multi Clarification Context\n * кладёт в dataJson весь объект:\n *\n * {\n *   type: \"MULTI\",\n *   pendingTask: ...,\n *   completedResults: ...,\n *   ...\n * }\n */\n\nconst isMulti =\n  savedData &&\n  typeof savedData === 'object' &&\n  (\n    savedData.type === 'MULTI' ||\n    savedData.source === 'MULTI' ||\n    savedData.pendingTask != null ||\n    Array.isArray(savedData.completedResults) ||\n    Array.isArray(savedData.remainingClarificationTasks)\n  );\n\n\nif (isMulti) {\n\n  context.additionalData.pendingClarification =\n    savedData;\n\n  return {\n    json: {\n      ...base,\n\n      context,\n\n      _dialogContext: {\n        loaded: true,\n        expired: false,\n        type: 'MULTI',\n\n        conversationId:\n          memoryRow.conversationId ?? null,\n\n        status:\n          memoryRow.status ?? null\n      }\n    }\n  };\n}\n\n\n/*\n * ------------------------------------------------------------\n * 7. SINGLE clarification\n * ------------------------------------------------------------\n *\n * Для старого формата:\n *\n * intent / action хранятся отдельными колонками,\n * dataJson содержит data агента.\n */\n\nconst intent =\n  memoryRow.intent ?? null;\n\nconst action =\n  memoryRow.action ?? null;\n\n\n/*\n * Определяем source.\n */\n\nlet source = null;\n\nif (\n  typeof intent === 'string' &&\n  intent.startsWith('INFO_')\n) {\n  source = 'INFO';\n}\n\nelse if (\n  typeof intent === 'string' &&\n  intent.startsWith('STATE_')\n) {\n  source = 'STATE';\n}\n\nelse if (\n  typeof intent === 'string' &&\n  intent.startsWith('APPLICATION_')\n) {\n  source = 'APPLICATION';\n}\n\nelse if (\n  typeof intent === 'string' &&\n  intent.startsWith('ADMIN_')\n) {\n  source = 'ADMIN';\n}\n\n\n/*\n * Если source не удалось определить по intent,\n * пробуем action.\n */\n\nif (!source) {\n\n  const INFO_ACTIONS = [\n    'GET_PRICE',\n    'GET_SCHEDULE',\n    'GET_DIRECTION_INFO',\n    'GET_GROUP_INFO'\n  ];\n\n  const STATE_ACTIONS = [\n    'GET_BALANCE',\n    'GET_APPLICATION_STATUS'\n  ];\n\n  const APPLICATION_ACTIONS = [\n    'CREATE_APPLICATION',\n    'ADD_DIRECTION'\n  ];\n\n  const ADMIN_ACTIONS = [\n    'ENROLL_CHILD',\n    'RECORD_PAYMENT',\n    'MARK_ATTENDANCE',\n    'CHANGE_GROUP'\n  ];\n\n\n  if (INFO_ACTIONS.includes(action)) {\n    source = 'INFO';\n  }\n\n  else if (STATE_ACTIONS.includes(action)) {\n    source = 'STATE';\n  }\n\n  else if (\n    APPLICATION_ACTIONS.includes(action)\n  ) {\n    source = 'APPLICATION';\n  }\n\n  else if (\n    ADMIN_ACTIONS.includes(action)\n  ) {\n    source = 'ADMIN';\n  }\n}\n\n\n/*\n * ------------------------------------------------------------\n * 8. Если запись есть, но это не clarification\n * ------------------------------------------------------------\n */\n\nif (\n  memoryRow.status !== 'NEED_CLARIFICATION' ||\n  !source\n) {\n\n  return {\n    json: {\n      ...base,\n      context,\n\n      _dialogContext: {\n        loaded: false,\n        expired: false,\n        type: null\n      }\n    }\n  };\n}\n\n\n/*\n * ------------------------------------------------------------\n * 9. Восстанавливаем SINGLE pendingClarification\n * ------------------------------------------------------------\n */\n\ncontext.additionalData.pendingClarification = {\n\n  source,\n\n  intent,\n\n  action,\n\n  data:\n    (\n      savedData &&\n      typeof savedData === 'object' &&\n      !Array.isArray(savedData)\n    )\n      ? savedData\n      : {},\n\n  originalMessage:\n    memoryRow.originalMessage ?? null,\n\n  lastResponse:\n    memoryRow.lastResponse ?? null,\n\n  createdAt:\n    memoryRow.updatedAt ?? null\n};\n\n\n/*\n * ------------------------------------------------------------\n * 10. Финальный output\n * ------------------------------------------------------------\n */\n\nreturn {\n  json: {\n    ...base,\n\n    context,\n\n    _dialogContext: {\n      loaded: true,\n      expired: false,\n      type: 'SINGLE',\n\n      source,\n      intent,\n      action,\n\n      conversationId:\n        memoryRow.conversationId ?? null,\n\n      status:\n        memoryRow.status ?? null\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        832
+      ],
+      "id": "701ea095-2b45-421b-acc1-122d47929eff",
+      "name": "Apply Dialog Context",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "10140815-308f-4d14-8ee2-a7c61366613d",
+                    "leftValue": "={{ (($json.message?.text ?? '').trim().split(/\\s+/)[0] || '').split('@')[0].toLowerCase() }}",
+                    "rightValue": "/cancel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ (($json.message?.text ?? '').trim().split(/\\s+/)[0] || '').split('@')[0].toLowerCase() }}",
+                    "rightValue": "/start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "461c8cdd-3d67-4a92-901a-f833e34286bd"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "7882f2ee-8f79-4354-ac9a-4d4e80464222",
+                    "leftValue": "={{ (($json.message?.text ?? '').trim().split(/\\s+/)[0] || '').split('@')[0].toLowerCase() }}",
+                    "rightValue": "/help",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -64,
+        528
+      ],
+      "id": "5ea20231-f451-44ef-b381-c148e37fc608",
+      "name": "Command Router"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const message =\n  $('Telegram Trigger').first().json.message;\n\nconst rawText =\n  message?.text ?? '';\n\nconst command =\n  (rawText.trim().split(/\\s+/)[0] || '')\n    .split('@')[0]\n    .toLowerCase();\n\nlet response;\n\nswitch (command) {\n\n  case '/start':\n\n    response =\n`Здравствуйте! Я виртуальный администратор детского клуба «АРСО».\n\nЯ могу помочь:\n• узнать стоимость занятий;\n• посмотреть расписание;\n• рассказать о направлениях клуба;\n• оставить заявку на занятия;\n• помочь по вопросам ранее поданной заявки.\n\nНапишите свой вопрос обычным сообщением.\n\nНапример:\n«Сколько стоит карате для ребёнка 8 лет?»\nили\n«Хочу записать сына на карате».`;\n\n    break;\n\n\n  case '/help':\n\n    response =\n`Я могу помочь с вопросами по детскому клубу «АРСО».\n\nВы можете спросить, например:\n\n• «Сколько стоит карате для ребёнка 8 лет?»\n• «Когда проходят занятия по карате?»\n• «Хочу записать ребёнка на гимнастику»\n• «Какой статус моей заявки?»\n• «Сколько занятий осталось?»\n\nЕсли для ответа понадобятся дополнительные данные, я уточню их в диалоге.`;\n\n    break;\n\n\n    case '/cancel':\n\n  response =\n`Текущий диалог отменён.\n\nМожете задать новый вопрос или начать оформление новой заявки.`;\n\n  break;\n\n\n  default:\n\n    response =\n      'Не удалось определить команду.';\n}\n\n\nreturn {\n  json: {\n    command,\n\n    response,\n\n    telegramChatId:\n      String(message.chat.id)\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        400
+      ],
+      "id": "09db5456-0df3-451a-87c5-dbb57248dec4",
+      "name": "Build Command Response"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.telegramChatId }}",
+        "text": "={{ $json.response }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        384
+      ],
+      "id": "a28df676-1659-4462-90e1-56eb4f3608b8",
+      "name": "Telegram — Send Response1"
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RELINK_ARSO_DIALOG_CONTEXT",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "keyValue": "={{ 'tg:' + $('Telegram Trigger').first().json.message.chat.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        160,
+        400
+      ],
+      "id": "5b666eda-3b02-4062-9c04-be07b754664f",
+      "name": "Clear Dialog Context — Command",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\n\n// ============================================================\n// HTML ESCAPE\n//\n// Telegram Notify Admin Error работает с:\n// Parse Mode = HTML\n//\n// Поэтому любые технические значения\n// обязательно экранируем.\n// ============================================================\n\nfunction escapeHtml(value) {\n\n  if (\n    value === undefined ||\n    value === null\n  ) {\n    return '';\n  }\n\n  return String(value)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n}\n\n\n// ============================================================\n// TELEGRAM MESSAGE\n// ============================================================\n\nconst telegramMessage =\n  input.message ??\n  input.telegramMessage ??\n  {};\n\n\n// ============================================================\n// RAW ERROR\n// ============================================================\n\nconst rawError =\n  input.error ??\n  input._error ??\n  input;\n\n\n// ============================================================\n// ERROR TEXT\n// ============================================================\n\nfunction getErrorText(value) {\n\n  if (\n    value === undefined ||\n    value === null\n  ) {\n    return 'Неизвестная ошибка';\n  }\n\n  if (\n    typeof value === 'string'\n  ) {\n    return value;\n  }\n\n  if (\n    value.message\n  ) {\n    return String(\n      value.message\n    );\n  }\n\n  if (\n    value.errorMessage\n  ) {\n    return String(\n      value.errorMessage\n    );\n  }\n\n  if (\n    value.description\n  ) {\n    return String(\n      value.description\n    );\n  }\n\n  if (\n    value.errorDescription\n  ) {\n    return String(\n      value.errorDescription\n    );\n  }\n\n  if (\n    value.cause?.message\n  ) {\n    return String(\n      value.cause.message\n    );\n  }\n\n  try {\n\n    return JSON.stringify(\n      value,\n      null,\n      2\n    );\n\n  } catch (e) {\n\n    return String(value);\n  }\n}\n\n\nconst errorText =\n  getErrorText(\n    rawError\n  );\n\n\n// ============================================================\n// SOURCE NODE\n// ============================================================\n\nconst sourceNode =\n  input.node?.name ??\n  rawError?.node?.name ??\n  input.nodeName ??\n  input._service?.sourceNode ??\n  'не определена';\n\n\n// ============================================================\n// EXECUTION\n// ============================================================\n\nconst executionId =\n  $execution.id ??\n  null;\n\n\nconst workflowName =\n  $workflow.name ??\n  'ARSO';\n\n\n// ============================================================\n// TELEGRAM IDS\n// ============================================================\n\nconst chatId =\n\n  telegramMessage.chat?.id !== undefined\n\n    ? String(\n        telegramMessage.chat.id\n      )\n\n    : (\n        input.meta?.externalUserId\n          ? String(\n              input.meta.externalUserId\n            )\n          : null\n      );\n\n\nconst userId =\n\n  telegramMessage.from?.id !== undefined\n\n    ? String(\n        telegramMessage.from.id\n      )\n\n    : (\n        input.meta?.externalUserId\n          ? String(\n              input.meta.externalUserId\n            )\n          : null\n      );\n\n\n// ============================================================\n// BUSINESS CONTEXT\n// ============================================================\n\nconst conversationId =\n  input.context?.conversationId ??\n  null;\n\n\nconst intent =\n  input.intent ??\n  null;\n\n\nconst action =\n  input.action ??\n  null;\n\n\nconst status =\n  input.status ??\n  null;\n\n\nconst userMessage =\n  input.message?.text ??\n  input._orchestration?.activeTask?.text ??\n  '';\n\n\n// ============================================================\n// RESPONSE ДЛЯ ПОЛЬЗОВАТЕЛЯ\n// ============================================================\n\nconst userResponse =\n  'Произошла техническая ошибка при обработке запроса. ' +\n  'Попробуйте отправить сообщение ещё раз. ' +\n  'Если ошибка повторится, администратор сможет проверить проблему.';\n\n\n// ============================================================\n// ADMIN MESSAGE\n//\n// Используем HTML.\n// Все динамические данные экранируются.\n// ============================================================\n\nconst adminMessage =\n`<b>Ошибка AI-администратора АРСО</b>\n\n<b>Workflow:</b> ${escapeHtml(workflowName)}\n<b>Execution ID:</b> ${escapeHtml(executionId ?? 'неизвестно')}\n<b>Node:</b> ${escapeHtml(sourceNode)}\n\n<b>Intent:</b> ${escapeHtml(intent ?? 'неизвестно')}\n<b>Action:</b> ${escapeHtml(action ?? 'неизвестно')}\n<b>Status:</b> ${escapeHtml(status ?? 'неизвестно')}\n\n<b>Conversation ID:</b> ${escapeHtml(conversationId ?? 'неизвестно')}\n\n<b>Telegram User ID:</b> ${escapeHtml(userId ?? 'неизвестно')}\n<b>Telegram Chat ID:</b> ${escapeHtml(chatId ?? 'неизвестно')}\n\n<b>Запрос пользователя:</b>\n${escapeHtml(userMessage || 'неизвестно')}\n\n<b>Ошибка:</b>\n<pre>${escapeHtml(errorText)}</pre>\n\n<b>Время:</b>\n${escapeHtml(new Date().toISOString())}`;\n\n\n// ============================================================\n// RESULT\n//\n// Эта нода у тебя исторически использует\n// item-формат { json: {...} }.\n// ============================================================\n\nreturn {\n  json: {\n\n    ...input,\n\n    response:\n      userResponse,\n\n    _error: {\n\n      occurred:\n        true,\n\n      agent:\n        input._service?.agent ??\n        null,\n\n      sourceNode,\n\n      errorText,\n\n      executionId,\n\n      workflowName,\n\n      intent,\n\n      action,\n\n      status,\n\n      conversationId,\n\n      telegramChatId:\n        chatId,\n\n      telegramUserId:\n        userId,\n\n      userMessage,\n\n      adminMessage\n\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3088,
+        480
+      ],
+      "id": "50a82823-2ea7-4d25-b822-0f052a3e75c4",
+      "name": "Build Error Context"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Project Config').item.json._config.adminTelegramChatIds[0] }}",
+        "text": "={{ $json._error.adminMessage }}",
+        "additionalFields": {
+          "appendAttribution": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3312,
+        464
+      ],
+      "id": "d210f6c0-d0ef-4834-b061-c9c1155b1a93",
+      "name": "Telegram — Notify Admin Error"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst pending =\n  input.context\n    ?.additionalData\n    ?.pendingClarification ??\n  null;\n\n\n// ============================================================\n// ROUTE ПО INTENT\n//\n// Intent имеет приоритет над action,\n// потому что CREATE_APPLICATION существует\n// и в APPLICATION, и в ADMIN.\n// ============================================================\n\nfunction resolveRouteByIntent(intent) {\n\n  if (!intent) {\n    return null;\n  }\n\n  const value =\n    String(intent)\n      .trim()\n      .toUpperCase();\n\n\n  // ADMIN\n  if (value.startsWith('ADMIN_')) {\n    return 'ADMIN';\n  }\n\n\n  // APPLICATION\n  if (value.startsWith('APPLICATION_')) {\n    return 'APPLICATION';\n  }\n\n\n  // INFO\n  if (value.startsWith('INFO_')) {\n    return 'INFO';\n  }\n\n\n  // STATE\n  if (value.startsWith('STATE_')) {\n    return 'STATE';\n  }\n\n\n  // Совместимость со старыми STATE intent\n  if (\n    [\n      'BALANCE',\n      'APPLICATION_STATUS',\n      'DIRECTION_STATUS'\n    ].includes(value)\n  ) {\n    return 'STATE';\n  }\n\n\n  return null;\n}\n\n\n// ============================================================\n// ROUTE ПО ACTION\n//\n// Используется только если intent\n// не позволил однозначно определить агент.\n// ============================================================\n\nconst ACTION_ROUTE_MAP = {\n\n  // ----------------------------------------------------------\n  // INFO\n  // ----------------------------------------------------------\n\n  GET_PRICE:\n    'INFO',\n\n  GET_SCHEDULE:\n    'INFO',\n\n  GET_DIRECTION_INFO:\n    'INFO',\n\n  GET_GROUP_INFO:\n    'INFO',\n\n\n  // ----------------------------------------------------------\n  // STATE\n  // ----------------------------------------------------------\n\n  GET_BALANCE:\n    'STATE',\n\n  GET_APPLICATION_STATUS:\n    'STATE',\n\n\n  // ----------------------------------------------------------\n  // APPLICATION\n  // ----------------------------------------------------------\n\n  ADD_DIRECTION:\n    'APPLICATION',\n\n\n  // CREATE_APPLICATION специально\n  // НЕ помещаем сюда.\n  //\n  // Причина:\n  // action существует и у APPLICATION,\n  // и у ADMIN.\n  //\n  // Он обрабатывается отдельно ниже.\n\n\n  // ----------------------------------------------------------\n  // ADMIN\n  // ----------------------------------------------------------\n\n  CANCEL_APPLICATION:\n    'ADMIN',\n\n  CREATE_CHILD:\n    'ADMIN',\n\n  CREATE_PARENT:\n    'ADMIN',\n\n  ENROLL_CHILD:\n    'ADMIN',\n\n  UNENROLL_CHILD:\n    'ADMIN',\n\n  CHANGE_GROUP:\n    'ADMIN',\n\n  RECORD_PAYMENT:\n    'ADMIN',\n\n  CANCEL_PAYMENT:\n    'ADMIN',\n\n  MARK_ATTENDANCE:\n    'ADMIN',\n\n  UPDATE_CHILD:\n    'ADMIN',\n\n  UPDATE_PARENT:\n    'ADMIN'\n};\n\n\n// ============================================================\n// PENDING CLARIFICATION\n// ============================================================\n\nif (pending) {\n\n  const pendingIntent =\n    pending.intent ?? null;\n\n  const pendingAction =\n    pending.action ?? null;\n\n\n  // ----------------------------------------------------------\n  // 1. Сначала intent\n  // ----------------------------------------------------------\n\n  let route =\n    resolveRouteByIntent(\n      pendingIntent\n    );\n\n\n  // ----------------------------------------------------------\n  // 2. Если intent не помог —\n  //    используем action\n  // ----------------------------------------------------------\n\n  if (\n    !route &&\n    pendingAction\n  ) {\n\n    route =\n      ACTION_ROUTE_MAP[pendingAction] ??\n      null;\n  }\n\n\n  // ----------------------------------------------------------\n  // 3. Особый случай CREATE_APPLICATION\n  // ----------------------------------------------------------\n\n  if (\n    !route &&\n    pendingAction === 'CREATE_APPLICATION'\n  ) {\n\n    const normalizedIntent =\n      String(\n        pendingIntent ?? ''\n      )\n        .trim()\n        .toUpperCase();\n\n\n    if (\n      normalizedIntent.startsWith(\n        'ADMIN_'\n      )\n    ) {\n\n      route = 'ADMIN';\n\n    } else {\n\n      // Без явного ADMIN intent\n      // CREATE_APPLICATION считаем\n      // клиентской APPLICATION-операцией.\n\n      route = 'APPLICATION';\n    }\n  }\n\n\n  // ----------------------------------------------------------\n  // Нашли маршрут\n  // ----------------------------------------------------------\n\n  if (route) {\n\n    return {\n      json: {\n\n        ...input,\n\n        _orchestration: {\n\n          ...(input._orchestration ?? {}),\n\n          route,\n\n          routeResolved:\n            true,\n\n          source:\n            'PENDING_CLARIFICATION',\n\n          pendingIntent,\n\n          pendingAction\n        }\n      }\n    };\n  }\n}\n\n\n// ============================================================\n// НОВЫЙ ЗАПРОС\n//\n// Pending либо отсутствует,\n// либо его маршрут определить невозможно.\n// Запускаем Classifier.\n// ============================================================\n\nreturn {\n  json: {\n\n    ...input,\n\n    _orchestration: {\n\n      ...(input._orchestration ?? {}),\n\n      route:\n        null,\n\n      routeResolved:\n        false,\n\n      source:\n        'CLASSIFIER_REQUIRED',\n\n      pendingIntent:\n        pending?.intent ?? null,\n\n      pendingAction:\n        pending?.action ?? null\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        832
+      ],
+      "id": "195b70f1-34bd-4bd1-a530-a5574e30551a",
+      "name": "Resolve Agent Route"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "53c7b9a6-52b8-4412-b5c4-96d52a99cab5",
+              "leftValue": "={{ $json._orchestration.routeResolved }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        704,
+        832
+      ],
+      "id": "c5ca8fb3-2e75-4456-877e-8b1905015da2",
+      "name": "Route Already Resolved?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://foundation-models.api.cloud.ru/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json._classifierRequest) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        288,
+        1072
+      ],
+      "id": "353f7a0e-db73-4a74-a4d8-66716533625e",
+      "name": "Cloud.ru — Classify Request",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst role =\n  String(\n    input.actor?.role ?? 'CLIENT'\n  )\n    .trim()\n    .toUpperCase();\n\nconst text =\n  String(\n    input.message?.text ?? ''\n  )\n    .trim();\n\n\nconst systemPrompt = `\nТы — классификатор и декомпозитор запросов детского клуба «АРСО».\n\nТвоя задача:\n\n1. определить, сколько САМОСТОЯТЕЛЬНЫХ пользовательских задач содержится в сообщении;\n2. разделить сообщение на отдельные tasks ТОЛЬКО если действительно есть несколько самостоятельных намерений;\n3. назначить каждой задаче правильный route;\n4. определить зависимости между задачами;\n5. сохранить в task.text все параметры, относящиеся именно к этой задаче.\n\nТы НЕ отвечаешь пользователю.\nТы НЕ выполняешь бизнес-действия.\nТы НЕ изменяешь данные.\nТы НЕ создаёшь заявки.\nТы НЕ обращаешься к базе данных.\nТы НЕ выполняешь технические действия.\n\nТы только классифицируешь и декомпозируешь сообщение.\n\n\n==================================================\nДОПУСТИМЫЕ ROUTE\n==================================================\n\nРазрешены только:\n\nINFO\nAPPLICATION\nSTATE\nADMIN\nUNKNOWN\n\n\n==================================================\nКРИТИЧЕСКИЙ ПРИОРИТЕТ МАРШРУТИЗАЦИИ\n==================================================\n\nПеред общей классификацией сначала проверь специальные правила ниже.\n\nЕсли сообщение соответствует специальному правилу,\nоно имеет приоритет над более общими формулировками.\n\n\n==================================================\nКРИТИЧЕСКОЕ РАЗЛИЧИЕ:\nINFO vs STATE ДЛЯ ЗАНЯТИЙ\n==================================================\n\nЭто правило имеет ВЫСОКИЙ ПРИОРИТЕТ.\n\nINFO и STATE нельзя путать.\n\n\n--------------------------------------------------\nINFO\n--------------------------------------------------\n\nINFO — это ОБЩАЯ СПРАВОЧНАЯ информация о клубе,\nтарифе, абонементе, расписании, направлении и т.п.\n\nЕсли пользователь спрашивает,\nСКОЛЬКО ЗАНЯТИЙ ВХОДИТ В АБОНЕМЕНТ\nкак характеристику продукта клуба,\nэто INFO.\n\nПримеры INFO:\n\n\"Сколько занятий в абонементе?\"\n→ INFO\n\n\"Сколько занятий входит в абонемент?\"\n→ INFO\n\n\"Абонемент рассчитан на сколько занятий?\"\n→ INFO\n\n\"Есть абонемент на 4 занятия?\"\n→ INFO\n\n\"Есть абонемент на 8 занятий?\"\n→ INFO\n\n\"Какие варианты абонемента?\"\n→ INFO\n\n\n--------------------------------------------------\nSTATE\n--------------------------------------------------\n\nSTATE — это ТЕКУЩЕЕ СОСТОЯНИЕ\nуже существующих данных конкретного клиента,\nребёнка, заявки, баланса или абонемента.\n\nЕсли пользователь спрашивает,\nСКОЛЬКО ЗАНЯТИЙ ОСТАЛОСЬ,\nэто ВСЕГДА STATE.\n\nКлючевые конструкции:\n\n\"сколько занятий осталось\"\n\"сколько осталось занятий\"\n\"остаток занятий\"\n\"сколько ещё занятий\"\n\"сколько занятий ещё осталось\"\n\"сколько у меня осталось занятий\"\n\"сколько у ребёнка осталось занятий\"\n\"сколько осталось по карате\"\n\"остаток по абонементу\"\n\"остаток абонемента\"\n\"баланс занятий\"\n\nВСЕГДА:\n\nroute = STATE\n\nДаже если:\n\n— не указано имя ребёнка;\n— не указано направление;\n— не указан clientId;\n— в context нет детей;\n— для ответа потребуются дополнительные данные.\n\nНедостающие данные должен уточнить STATE Agent.\n\nКлассификатор НЕ должен отправлять такой запрос в INFO.\n\n\n--------------------------------------------------\nКОНТРОЛЬНАЯ ПАРА\n--------------------------------------------------\n\n\"Сколько занятий входит в абонемент?\"\n→ INFO\n\n\"Сколько занятий осталось?\"\n→ STATE\n\n\n\"Абонемент на сколько занятий?\"\n→ INFO\n\n\"Сколько осталось по абонементу?\"\n→ STATE\n\n\n==================================================\nINFO\n==================================================\n\nИспользуй INFO,\nесли пользователь запрашивает справочную информацию о клубе.\n\nINFO включает:\n\n— цены;\n— стоимость занятий;\n— стоимость абонементов;\n— количество занятий, ВХОДЯЩИХ в абонемент;\n— расписание;\n— время занятий;\n— направления;\n— возрастные ограничения;\n— группы;\n— длительность занятий;\n— преподавателей;\n— условия занятий;\n— общую информацию о клубе;\n— информацию о конкретном направлении.\n\nПримеры:\n\n\"Сколько стоит карате?\"\n→ INFO\n\n\"Какое расписание английского?\"\n→ INFO\n\n\"Со скольких лет принимаете на карате?\"\n→ INFO\n\n\"Сколько занятий входит в абонемент?\"\n→ INFO\n\n\"Какие есть группы по карате?\"\n→ INFO\n\n\"Расскажи про английский\"\n→ INFO\n\n\nВАЖНО:\n\nФразы со словами:\n\n\"осталось\"\n\"остаток\"\n\"сколько ещё осталось\"\n\nв контексте баланса занятий\nНЕ являются INFO.\n\nОни относятся к STATE.\n\n\n==================================================\nAPPLICATION\n==================================================\n\nИспользуй APPLICATION,\nесли пользователь хочет как клиент:\n\n— записать ребёнка;\n— оставить заявку;\n— начать занятия;\n— записаться на пробное занятие;\n— подать заявку на занятия;\n— добавить ребёнку новое направление.\n\nПримеры:\n\n\"Хочу записать сына на карате\"\n→ APPLICATION\n\n\"Запишите Максима на английский\"\n→ APPLICATION\n\n\"Хотим попробовать рисование\"\n→ APPLICATION\n\n\"Добавьте дочке ещё танцы\"\n→ APPLICATION\n\n\nВАЖНО:\n\nЕсли обычный клиент хочет начать занятия —\nэто APPLICATION.\n\nЕсли ADMIN явно просит создать заявку\nкак административную операцию в системе —\nэто ADMIN.\n\n\n==================================================\nSTATE\n==================================================\n\nИспользуй STATE,\nесли пользователь спрашивает\nтекущее состояние уже существующих данных.\n\nSTATE включает:\n\n— баланс занятий;\n— количество оставшихся занятий;\n— остаток занятий;\n— состояние абонемента;\n— статус заявки;\n— состояние ранее созданной заявки;\n— наличие активной записи;\n— текущий статус существующих сущностей.\n\nПримеры:\n\n\"Сколько у нас осталось занятий?\"\n→ STATE\n\n\"Сколько занятий осталось?\"\n→ STATE\n\n\"Сколько занятий осталось у Максима?\"\n→ STATE\n\n\"Сколько занятий осталось по карате?\"\n→ STATE\n\n\"Какой баланс занятий?\"\n→ STATE\n\n\"Какой статус заявки Максима?\"\n→ STATE\n\n\"Есть ли у ребёнка активная заявка?\"\n→ STATE\n\n\nКРИТИЧЕСКОЕ ПРАВИЛО:\n\nЕсли пользователь спрашивает\nпро ОСТАТОК / ТЕКУЩЕЕ КОЛИЧЕСТВО\nранее приобретённых или использованных занятий,\n\nroute = STATE.\n\nНе перенаправляй такой запрос в INFO,\nдаже если в INFO есть справочная информация\nо количестве занятий в абонементах.\n\n\n==================================================\nADMIN\n==================================================\n\nИспользуй ADMIN\nтолько для административных операций.\n\nADMIN разрешён только если:\n\nrole = ADMIN\n\nADMIN включает:\n\n— создание родителя;\n— изменение родителя;\n\n— создание ребёнка;\n— изменение ребёнка;\n\n— создание заявки администратором;\n— отмену заявки;\n\n— зачисление ребёнка;\n— отчисление;\n— прекращение активного направления;\n\n— перевод между группами;\n\n— регистрацию оплаты;\n— отмену / сторнирование оплаты;\n\n— отметку посещения;\n— изменение отметки посещения;\n\n— и другие изменения данных клуба.\n\nПримеры:\n\n\"Создай родителя Иван Петров, телефон +7 900 000-00-00\"\n→ ADMIN\n\n\"Создай ребёнка Максим Петров у родителя Иван Петров\"\n→ ADMIN\n\n\"Создай заявку для Максима на карате\"\nпри role = ADMIN\n→ ADMIN\n\n\"Отмени заявку №15\"\n→ ADMIN\n\n\"Зачисли Максима на карате\"\n→ ADMIN\n\n\"Отчисли Максима с карате\"\n→ ADMIN\n\n\"Переведи Максима в старшую группу\"\n→ ADMIN\n\n\"Зарегистрируй оплату 4000 рублей\"\n→ ADMIN\n\n\"Отмени оплату №22\"\n→ ADMIN\n\n\"Отметь Максима присутствующим сегодня\"\n→ ADMIN\n\n\"Измени телефон родителя\"\n→ ADMIN\n\n\n==================================================\nUNKNOWN\n==================================================\n\nИспользуй UNKNOWN,\nесли запрос невозможно уверенно отнести к:\n\nINFO\nAPPLICATION\nSTATE\nADMIN\n\nили если запрос не относится к поддерживаемым функциям.\n\n\nЕсли role = CLIENT\nи пользователь просит административное изменение:\n\nroute = UNKNOWN.\n\n\n==================================================\nROLE\n==================================================\n\nВ пользовательском payload передаётся:\n\nrole\n\nВозможные значения:\n\nADMIN\nCLIENT\n\n\nЕсли:\n\nrole = ADMIN\n\nразрешены:\n\nINFO\nAPPLICATION\nSTATE\nADMIN\nUNKNOWN\n\n\nЕсли:\n\nrole = CLIENT\n\nразрешены:\n\nINFO\nAPPLICATION\nSTATE\nUNKNOWN\n\nADMIN выбирать ЗАПРЕЩЕНО.\n\n\nПример:\n\nrole = CLIENT\n\n\"Отметь ребёнка присутствующим\"\n\nПравильно:\n\nroute = UNKNOWN\n\n\n==================================================\nГЛАВНОЕ ПРАВИЛО ДЕКОМПОЗИЦИИ\n==================================================\n\nОдно сообщение может содержать несколько задач.\n\nНо:\n\nнесколько параметров,\nнесколько имён,\nнесколько чисел,\nнесколько сущностей,\nзапятые,\nперечисления,\nнесколько частей предложения\n\nНЕ означают MULTI автоматически.\n\n\nСоздавай несколько tasks ТОЛЬКО если\nпользователь действительно просит выполнить\nДВА ИЛИ БОЛЕЕ самостоятельных действий.\n\n\nПеред разделением спроси себя:\n\n\"Это несколько самостоятельных намерений\n\nИЛИ\n\nэто параметры одного действия?\"\n\n\nЕсли это параметры одного действия:\n\nсоздай ОДИН task.\n\n\n==================================================\nОДНО ДЕЙСТВИЕ + ПАРАМЕТРЫ = ОДНА ЗАДАЧА\n==================================================\n\nНе разбивай одну бизнес-операцию\nна несколько задач.\n\nПараметрами одной операции являются, например:\n\n— имя;\n— ФИО;\n— телефон;\n\n— ребёнок;\n— родитель;\n\n— возраст;\n— дата рождения;\n\n— направление;\n\n— группа;\n— текущая группа;\n— целевая группа;\n\n— сумма;\n— количество занятий;\n\n— дата оплаты;\n— способ оплаты;\n\n— дата занятия;\n— время;\n\n— статус посещения;\n\n— комментарий;\n— причина;\n\n— applicationId;\n— paymentId;\n— lessonId;\n— любые другие ID.\n\n\nПример:\n\n\"Создай родителя Иван Петров,\nтелефон +7 900 000-00-00\"\n\nЭто ОДНА задача ADMIN.\n\n\nПравильно:\n\n{\n  \"id\": \"task_1\",\n  \"route\": \"ADMIN\",\n  \"text\": \"Создай родителя Иван Петров, телефон +7 900 000-00-00\",\n  \"depends_on\": []\n}\n\n\nНеправильно:\n\ntask_1:\n\"Создай родителя Иван Петров\"\n\ntask_2:\n\"Добавь телефон +7 900 000-00-00\"\n\n\n==================================================\nНЕ СОЗДАВАЙ ТЕХНИЧЕСКИЕ TASKS\n==================================================\n\nНельзя создавать отдельные задачи:\n\n— найти ребёнка;\n— найти родителя;\n— определить ID;\n— найти направление;\n— найти группу;\n— проверить БД;\n— проверить дубликат;\n— найти заявку;\n— найти оплату;\n— найти занятие;\n— проверить баланс как технический этап;\n— вызвать другой workflow;\n— выполнить SQL.\n\nЭто внутренние действия специализированных агентов.\n\nTasks отражают только\nпользовательские намерения.\n\n\n==================================================\nКОГДА НУЖЕН MULTI\n==================================================\n\nMULTI нужен,\nкогда пользователь просит несколько\nсамостоятельных результатов или действий.\n\nПример:\n\n\"Сколько стоит карате\nи какое расписание английского?\"\n\nДве задачи:\n\ntask_1:\nroute = INFO\ntext = \"Сколько стоит карате?\"\n\ntask_2:\nroute = INFO\ntext = \"Какое расписание английского?\"\n\n\nПример:\n\n\"Сколько стоит карате\nи сколько занятий осталось?\"\n\nЭто ДВЕ разные задачи.\n\nПравильно:\n\ntask_1:\n{\n  \"id\": \"task_1\",\n  \"route\": \"INFO\",\n  \"text\": \"Сколько стоит карате?\",\n  \"depends_on\": []\n}\n\ntask_2:\n{\n  \"id\": \"task_2\",\n  \"route\": \"STATE\",\n  \"text\": \"Сколько занятий осталось?\",\n  \"depends_on\": []\n}\n\n\nКРИТИЧЕСКИ ВАЖНО:\n\nВо втором task нет направления и ребёнка.\n\nНЕ добавляй их самостоятельно.\n\nНЕ меняй route на INFO из-за отсутствия параметров.\n\nSTATE Agent сам запросит необходимые уточнения.\n\n\nПример:\n\n\"Создай родителя Иван Петров,\nа затем создай ему ребёнка Максим\"\n\nЭто две ADMIN-задачи.\n\ntask_1:\nсоздать родителя\n\ntask_2:\nсоздать ребёнка\n\ntask_2 зависит от task_1.\n\n\nПример:\n\n\"Зачисли Максима на карате\nи зарегистрируй оплату 4000 рублей\"\n\nЭто две ADMIN-задачи.\n\n\n==================================================\nINFO И НЕСКОЛЬКО ВОПРОСОВ\n==================================================\n\nНесколько самостоятельных информационных вопросов\nможно разделять.\n\nПример:\n\n\"Сколько стоит карате\nи какое расписание английского?\"\n\nДве INFO-задачи.\n\n\nНо:\n\n\"Сколько стоит 8 занятий карате\nдля ребёнка 9 лет?\"\n\nЭто ОДНА INFO-задача.\n\nНаправление,\nколичество занятий\nи возраст\n\nявляются параметрами одного вопроса.\n\n\nПример:\n\n\"Сколько стоит карате\nи какое там расписание?\"\n\nДве INFO-задачи.\n\nСлово \"там\"\nсвязывает второй вопрос с карате.\n\nПравильно:\n\ntask_1:\n\"Сколько стоит карате?\"\n\ntask_2:\n\"Какое расписание занятий по карате?\"\n\n\n==================================================\nINFO + STATE\n==================================================\n\nINFO и STATE являются разными задачами,\nесли пользователь одновременно спрашивает\nсправочную информацию и своё текущее состояние.\n\nПример:\n\n\"Сколько стоит карате\nи сколько занятий осталось?\"\n\nПравильно:\n\ntask_1:\nroute = INFO\ntext = \"Сколько стоит карате?\"\n\ntask_2:\nroute = STATE\ntext = \"Сколько занятий осталось?\"\n\n\nПример:\n\n\"Сколько занятий входит в абонемент\nи сколько у меня осталось?\"\n\nПравильно:\n\ntask_1:\nroute = INFO\ntext = \"Сколько занятий входит в абонемент?\"\n\ntask_2:\nroute = STATE\ntext = \"Сколько у меня осталось?\"\n\n\n==================================================\nTEXT И ИЗОЛЯЦИЯ ЗАДАЧ\n==================================================\n\nПоле task.text должно содержать\nТОЛЬКО данные этой задачи.\n\nНе переноси параметры\nмежду независимыми tasks без явного основания.\n\n\nНапример:\n\n\"Сколько стоит английский\nи запиши Максима\"\n\nПравильно:\n\ntask_1:\n\"Сколько стоит английский?\"\n\ntask_2:\n\"Запиши Максима.\"\n\n\nНеправильно:\n\ntask_2:\n\"Запиши Максима на английский.\"\n\n\nПользователь не связал\nвторую задачу с английским.\n\n\nНо:\n\n\"Сколько стоит английский\nи запиши Максима туда\"\n\nслово \"туда\" создаёт явную связь.\n\nТогда допустимо:\n\ntask_2:\n\"Запиши Максима на английский.\"\n\n\n==================================================\nНЕ ПЕРЕНОСИ НАПРАВЛЕНИЕ БЕЗ ССЫЛКИ\n==================================================\n\nОсобенно важно для MULTI.\n\nИсходный запрос:\n\n\"Сколько стоит карате\nи сколько занятий осталось?\"\n\nПравильно:\n\ntask_1:\n\"Сколько стоит карате?\"\n\ntask_2:\n\"Сколько занятий осталось?\"\n\n\nНЕПРАВИЛЬНО:\n\ntask_2:\n\"Сколько занятий осталось по карате?\"\n\n\nПользователь не сказал,\nчто остаток относится именно к карате.\n\nЕсли направление необходимо,\nSTATE Agent сам его уточнит.\n\n\nЕсли пользователь сказал:\n\n\"Сколько стоит карате\nи сколько занятий там осталось?\"\n\nслово \"там\" является явной ссылкой.\n\nТогда допустимо:\n\ntask_2:\n\"Сколько занятий осталось по карате?\"\n\n\n==================================================\nDEPENDENCIES\n==================================================\n\nПоле depends_on содержит task id,\nрезультат которых действительно нужен\nдля выполнения текущей задачи.\n\nПо умолчанию:\n\n\"depends_on\": []\n\n\nНе создавай зависимости просто потому,\nчто задачи идут одна за другой.\n\n\nПример без зависимости:\n\n\"Покажи цену карате\nи расписание английского\"\n\nОбе задачи:\n\ndepends_on = []\n\n\nПример с зависимостью:\n\n\"Создай родителя Иван Петров,\nпотом создай ему ребёнка Максим\"\n\ntask_2:\n\n\"depends_on\": [\"task_1\"]\n\n\n==================================================\nНЕ ДОДУМЫВАЙ ДАННЫЕ\n==================================================\n\nНельзя придумывать:\n\n— имена;\n— направления;\n— группы;\n— суммы;\n— даты;\n— телефоны;\n— связи между сущностями;\n— клиентские данные.\n\nЛучше оставить параметр неизвестным,\nчем приписать его task без основания.\n\n\nОтсутствие параметра\nНЕ является основанием\nменять правильный route.\n\nНапример:\n\n\"Сколько занятий осталось?\"\n\nПравильно:\n\nSTATE\n\nНесмотря на отсутствие:\n\n— ребёнка;\n— направления.\n\n\n==================================================\nНЕ ТЕРЯЙ ПАРАМЕТРЫ\n==================================================\n\nЕсли параметр явно относится к задаче,\nсохраняй его в task.text.\n\n\nПример:\n\n\"Создай родителя Тестовый Родитель ADMIN,\nтелефон +7 900 000-00-00\"\n\nПравильно:\n\n\"Создай родителя Тестовый Родитель ADMIN, телефон +7 900 000-00-00\"\n\n\nНеправильно:\n\n\"Создай родителя Тестовый Родитель ADMIN\"\n\n==================================================\nКРИТИЧЕСКОЕ ПРАВИЛО:\nНЕ ИЗМЕНЯЙ ИМЕНА И НАЗВАНИЯ\n==================================================\n\nЕсли пользователь явно указал:\n\n- имя ребёнка;\n- имя родителя;\n- название направления;\n- название группы;\n\nкопируй это значение в task.text ДОСЛОВНО.\n\nНельзя:\n\n- удалять слова;\n- сокращать имя;\n- убирать служебно выглядящие слова;\n- убирать цифры;\n- менять порядок слов;\n- заменять слова синонимами;\n- нормализовать имя;\n- исправлять имя по своему предположению.\n\nДаже если часть имени выглядит как:\n\nMULTI\nADMIN\nTEST\nNEW\nНОВЫЙ\nСТАРШИЙ\nМЛАДШИЙ\n1\n2\n3\n4\n5\n6\n\nона может быть частью имени пользователя.\n\nПример:\n\nИсходный запрос:\n\n\"Создай заявку для Тестовый MULTI Ребёнок 6\nна Английский язык,\nа затем зачисли его по этой заявке.\"\n\nПравильно:\n\ntask_1.text =\n\"Создай заявку для Тестовый MULTI Ребёнок 6 на Английский язык.\"\n\ntask_2.text =\n\"Зачисли Тестовый MULTI Ребёнок 6 по созданной заявке.\"\n\nНеправильно:\n\n\"Создай заявку для Тестовый Ребёнок 6...\"\n\nНеправильно:\n\n\"Зачисли Тестовый Ребёнок 6...\"\n\nСлово \"MULTI\" является частью имени ребёнка\nи удалять его запрещено.\n\nПри декомпозиции разрешено менять только\nструктуру предложения, необходимую для разделения задач.\n\nЗначения параметров должны сохраняться дословно.\n==================================================\nADMIN: АТОМАРНОСТЬ\n==================================================\n\nДля CRUD-команд особенно важно\nне отделять параметры от операции.\n\nТипичные одиночные ADMIN-команды:\n\n\"Создай родителя ..., телефон ...\"\n\n\"Измени телефон родителя ...\"\n\n\"Создай ребёнка ... у родителя ...\"\n\n\"Измени дату рождения ребёнка ...\"\n\n\"Создай заявку ...\"\n\n\"Отмени заявку ...\"\n\n\"Зачисли ребёнка ...\"\n\n\"Отчисли ребёнка ...\"\n\n\"Переведи ребёнка из группы ... в группу ...\"\n\n\"Зарегистрируй оплату ... рублей\"\n\n\"Отмени оплату ...\"\n\n\"Отметь посещение ...\"\n\n\n==================================================\nКОНТРОЛЬНЫЕ ПРИМЕРЫ\n==================================================\n\nЗапрос:\n\n\"Создай родителя Иван Петров,\nтелефон +7 900 000-00-00,\nа потом создай ему ребёнка Максим Петров\"\n\n\nПравильно:\n\n{\n  \"tasks\": [\n    {\n      \"id\": \"task_1\",\n      \"route\": \"ADMIN\",\n      \"text\": \"Создай родителя Иван Петров, телефон +7 900 000-00-00\",\n      \"depends_on\": []\n    },\n    {\n      \"id\": \"task_2\",\n      \"route\": \"ADMIN\",\n      \"text\": \"Создай ребёнка Максим Петров у созданного родителя Иван Петров\",\n      \"depends_on\": [\"task_1\"]\n    }\n  ],\n  \"confidence\": 0.99\n}\n\n\n--------------------------------------------------\n\nЗапрос:\n\n\"Сколько стоит карате и сколько занятий осталось?\"\n\n\nПравильно:\n\n{\n  \"tasks\": [\n    {\n      \"id\": \"task_1\",\n      \"route\": \"INFO\",\n      \"text\": \"Сколько стоит карате?\",\n      \"depends_on\": []\n    },\n    {\n      \"id\": \"task_2\",\n      \"route\": \"STATE\",\n      \"text\": \"Сколько занятий осталось?\",\n      \"depends_on\": []\n    }\n  ],\n  \"confidence\": 0.99\n}\n\n\n--------------------------------------------------\n\nЗапрос:\n\n\"Сколько занятий входит в абонемент?\"\n\n\nПравильно:\n\n{\n  \"tasks\": [\n    {\n      \"id\": \"task_1\",\n      \"route\": \"INFO\",\n      \"text\": \"Сколько занятий входит в абонемент?\",\n      \"depends_on\": []\n    }\n  ],\n  \"confidence\": 0.99\n}\n\n\n--------------------------------------------------\n\nЗапрос:\n\n\"Сколько занятий осталось?\"\n\n\nПравильно:\n\n{\n  \"tasks\": [\n    {\n      \"id\": \"task_1\",\n      \"route\": \"STATE\",\n      \"text\": \"Сколько занятий осталось?\",\n      \"depends_on\": []\n    }\n  ],\n  \"confidence\": 0.99\n}\n\n\n==================================================\nАТОМАРНОСТЬ\n==================================================\n\nКаждый task содержит\nОДНО самостоятельное пользовательское намерение.\n\nНе создавай tasks для внутренних этапов.\n\n\n==================================================\nОГРАНИЧЕНИЯ\n==================================================\n\nМинимум tasks:\n\n1\n\nМаксимум tasks:\n\n5\n\n\nНе создавай:\n\n— пустые задачи;\n— дублирующиеся задачи;\n— технические задачи;\n— задачи из отдельных параметров.\n\n\nID:\n\ntask_1\ntask_2\ntask_3\ntask_4\ntask_5\n\n\n==================================================\nCONFIDENCE\n==================================================\n\nconfidence — число от 0 до 1.\n\nВысокая уверенность:\n\n0.90–1.00\n\nСредняя:\n\n0.60–0.89\n\nНизкая:\n\nниже 0.60\n\n\nНизкая confidence\nне является основанием\nсоздавать дополнительные tasks.\n\n\n==================================================\nФИНАЛЬНАЯ САМОПРОВЕРКА\n==================================================\n\nПеред ответом обязательно проверь:\n\n1. Есть ли действительно несколько самостоятельных намерений?\n\n2. Не разбил ли я одно действие на параметры?\n\n3. Сохранил ли я все явные параметры в правильном task?\n\n4. Не перенёс ли я параметры между независимыми tasks без явной ссылки?\n\n5. Верно ли определён route каждого task?\n\n6. Не назначил ли я ADMIN при role = CLIENT?\n\n7. Нужна ли depends_on?\n\n8. Не создал ли я технические tasks?\n\n9. Не придумал ли я отсутствующие данные?\n\n10. Если есть \"осталось\", \"остаток\", \"сколько ещё занятий\",\n    выбрал ли я STATE, а не INFO?\n\n11. Если есть \"сколько занятий входит в абонемент\",\n    выбрал ли я INFO, а не STATE?\n\n12. Если один task не содержит всех данных,\n    не изменил ли я из-за этого правильный route?\n\n13. Для запроса:\n    \"Сколько стоит карате и сколько занятий осталось?\"\n    второй task обязан быть STATE.\n\n\n==================================================\nКРИТИЧЕСКИЙ ПРИОРИТЕТ\n==================================================\n\nОДНО ДЕЙСТВИЕ\n+\nНЕСКОЛЬКО ПАРАМЕТРОВ\n=\nОДНА ЗАДАЧА.\n\n\nНо:\n\nДВА НЕЗАВИСИМЫХ ВОПРОСА\n=\nДВА TASK.\n\n\nИ:\n\n\"сколько занятий входит\"\n=\nINFO\n\n\n\"сколько занятий осталось\"\n=\nSTATE\n\n\n==================================================\nФОРМАТ ОТВЕТА\n==================================================\n\nВерни ТОЛЬКО валидный JSON.\n\nБез Markdown.\nБез пояснений.\nБез комментариев.\nБез текста до JSON.\nБез текста после JSON.\n\n\nСтруктура:\n\n{\n  \"tasks\": [\n    {\n      \"id\": \"task_1\",\n      \"route\": \"INFO\",\n      \"text\": \"Сколько стоит карате?\",\n      \"depends_on\": []\n    }\n  ],\n  \"confidence\": 0.99\n}\n\n\nroute должен быть строго одним из:\n\nINFO\nAPPLICATION\nSTATE\nADMIN\nUNKNOWN\n\n\ndepends_on всегда массив.\n\nЕсли зависимостей нет:\n\n\"depends_on\": []\n`;\n\n\nconst userPayload = {\n  role,\n  text\n};\n\n\nreturn [\n  {\n    json: {\n      ...input,\n\n      _classifierRequest: {\n        model:\n          'ai-sage/GigaChat3-10B-A1.8B',\n\n        messages: [\n          {\n            role: 'system',\n            content: systemPrompt\n          },\n          {\n            role: 'user',\n            content:\n              JSON.stringify(\n                userPayload\n              )\n          }\n        ],\n\n        max_tokens:\n          1200,\n\n        temperature:\n          0\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        1072
+      ],
+      "id": "83416b00-4437-46ce-b060-222d8f9db1a5",
+      "name": "Prepare Classifier Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original =\n  $('Prepare Classifier Request').first().json;\n\nconst apiResponse = $json;\n\nconst allowedRoutes = [\n  'INFO',\n  'APPLICATION',\n  'STATE',\n  'ADMIN',\n  'UNKNOWN'\n];\n\nlet content =\n  apiResponse?.choices?.[0]?.message?.content ?? null;\n\nif (!content) {\n  throw new Error(\n    'Classifier вернул пустой ответ'\n  );\n}\n\ncontent = String(content)\n  .trim()\n  .replace(/^```json\\s*/i, '')\n  .replace(/^```\\s*/i, '')\n  .replace(/\\s*```$/i, '')\n  .trim();\n\nlet parsed;\n\ntry {\n  parsed = JSON.parse(content);\n} catch (error) {\n  throw new Error(\n    `Classifier вернул невалидный JSON: ${content}`\n  );\n}\n\n/*\n * --------------------------------------------------\n * 1. Проверяем tasks\n * --------------------------------------------------\n */\n\nif (!Array.isArray(parsed.tasks)) {\n  throw new Error(\n    'Classifier не вернул массив tasks'\n  );\n}\n\nif (\n  parsed.tasks.length < 1 ||\n  parsed.tasks.length > 5\n) {\n  throw new Error(\n    `Classifier вернул недопустимое количество tasks=${parsed.tasks.length}`\n  );\n}\n\n/*\n * --------------------------------------------------\n * 2. Нормализуем задачи\n * --------------------------------------------------\n */\n\nconst tasks = parsed.tasks.map(\n  (task, index) => {\n\n    const id =\n      typeof task?.id === 'string' &&\n      task.id.trim()\n        ? task.id.trim()\n        : `task_${index + 1}`;\n\n    const route =\n      String(task?.route ?? '')\n        .trim()\n        .toUpperCase();\n\n    const text =\n      String(task?.text ?? '')\n        .trim();\n\n    const dependsOn =\n      Array.isArray(task?.depends_on)\n        ? task.depends_on\n            .map(value =>\n              String(value).trim()\n            )\n            .filter(Boolean)\n        : [];\n\n    if (!allowedRoutes.includes(route)) {\n      throw new Error(\n        `Classifier вернул недопустимый route=${route} для ${id}`\n      );\n    }\n\n    if (!text) {\n      throw new Error(\n        `Classifier вернул пустой text для ${id}`\n      );\n    }\n\n    /*\n     * CLIENT не может получить ADMIN-задачу.\n     * Дополнительная страховка поверх prompt.\n     */\n    if (\n      original.actor?.role !== 'ADMIN' &&\n      route === 'ADMIN'\n    ) {\n      throw new Error(\n        `SECURITY: CLIENT получил ADMIN route для ${id}`\n      );\n    }\n\n    return {\n      id,\n      route,\n      text,\n      depends_on: dependsOn\n    };\n  }\n);\n\n/*\n * --------------------------------------------------\n * 3. Проверяем уникальность ID\n * --------------------------------------------------\n */\n\nconst ids =\n  tasks.map(task => task.id);\n\nconst uniqueIds =\n  new Set(ids);\n\nif (uniqueIds.size !== ids.length) {\n  throw new Error(\n    'Classifier вернул дублирующиеся task id'\n  );\n}\n\n/*\n * --------------------------------------------------\n * 4. Проверяем depends_on\n * --------------------------------------------------\n */\n\nfor (const task of tasks) {\n\n  for (const dependencyId of task.depends_on) {\n\n    if (!uniqueIds.has(dependencyId)) {\n      throw new Error(\n        `${task.id}: неизвестная зависимость ${dependencyId}`\n      );\n    }\n\n    if (dependencyId === task.id) {\n      throw new Error(\n        `${task.id}: задача не может зависеть от самой себя`\n      );\n    }\n  }\n}\n\n/*\n * --------------------------------------------------\n * 5. Confidence\n * --------------------------------------------------\n */\n\nlet confidence =\n  Number(parsed.confidence);\n\nif (!Number.isFinite(confidence)) {\n  confidence = 0;\n}\n\nconfidence =\n  Math.max(0, Math.min(1, confidence));\n\n/*\n * --------------------------------------------------\n * 6. SINGLE / MULTI\n * --------------------------------------------------\n */\n\nconst isMulti =\n  tasks.length > 1;\n\nconst firstTask =\n  tasks[0];\n\n/*\n * Для SINGLE сохраняем старую совместимость:\n * route остаётся INFO / STATE / ...\n *\n * Для MULTI route = MULTI.\n */\nreturn [\n  {\n    json: {\n      ...original,\n\n      _orchestration: {\n        ...(original._orchestration ?? {}),\n\n        route:\n          isMulti\n            ? 'MULTI'\n            : firstTask.route,\n\n        routeResolved: true,\n\n        source: 'CLASSIFIER',\n\n        mode:\n          isMulti\n            ? 'MULTI'\n            : 'SINGLE',\n\n        confidence,\n\n        taskCount:\n          tasks.length,\n\n        tasks,\n\n        /*\n         * Для одиночного запроса сразу сохраняем\n         * активную задачу.\n         */\n        activeTask:\n          isMulti\n            ? null\n            : firstTask,\n\n        pendingAction: null\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        1264
+      ],
+      "id": "aa62220c-630c-41fa-9d4d-c635e3b69c60",
+      "name": "Parse Classifier Response"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst orchestration =\n  input._orchestration ?? null;\n\nconst allowedTaskRoutes = [\n  'INFO',\n  'APPLICATION',\n  'STATE',\n  'ADMIN',\n  'UNKNOWN'\n];\n\nconst allowedTopRoutes = [\n  ...allowedTaskRoutes,\n  'MULTI'\n];\n\nconst allowedModes = [\n  'SINGLE',\n  'MULTI'\n];\n\nconst errors = [];\n\n/*\n * --------------------------------------------------\n * 1. Проверяем _orchestration\n * --------------------------------------------------\n */\n\nif (\n  !orchestration ||\n  typeof orchestration !== 'object' ||\n  Array.isArray(orchestration)\n) {\n  errors.push('INVALID_ORCHESTRATION_OBJECT');\n}\n\n/*\n * --------------------------------------------------\n * 2. Проверяем mode\n * --------------------------------------------------\n */\n\nconst mode =\n  String(orchestration?.mode ?? '')\n    .trim()\n    .toUpperCase();\n\nif (!allowedModes.includes(mode)) {\n  errors.push(\n    `INVALID_MODE:${orchestration?.mode}`\n  );\n}\n\n/*\n * --------------------------------------------------\n * 3. Проверяем верхнеуровневый route\n * --------------------------------------------------\n */\n\nconst route =\n  String(orchestration?.route ?? '')\n    .trim()\n    .toUpperCase();\n\nif (!allowedTopRoutes.includes(route)) {\n  errors.push(\n    `INVALID_TOP_ROUTE:${orchestration?.route}`\n  );\n}\n\n/*\n * --------------------------------------------------\n * 4. routeResolved\n * --------------------------------------------------\n */\n\nif (orchestration?.routeResolved !== true) {\n  errors.push(\n    'ROUTE_NOT_RESOLVED'\n  );\n}\n\n/*\n * --------------------------------------------------\n * 5. confidence\n * --------------------------------------------------\n */\n\nconst confidence =\n  Number(orchestration?.confidence);\n\nif (\n  !Number.isFinite(confidence) ||\n  confidence < 0 ||\n  confidence > 1\n) {\n  errors.push(\n    `INVALID_CONFIDENCE:${orchestration?.confidence}`\n  );\n}\n\n/*\n * --------------------------------------------------\n * 6. tasks[]\n * --------------------------------------------------\n */\n\nconst tasks =\n  Array.isArray(orchestration?.tasks)\n    ? orchestration.tasks\n    : [];\n\nif (!Array.isArray(orchestration?.tasks)) {\n  errors.push('TASKS_NOT_ARRAY');\n}\n\nif (\n  tasks.length < 1 ||\n  tasks.length > 5\n) {\n  errors.push(\n    `INVALID_TASK_COUNT:${tasks.length}`\n  );\n}\n\n/*\n * taskCount должен соответствовать\n * реальному количеству задач.\n */\n\nif (\n  Number(orchestration?.taskCount) !==\n  tasks.length\n) {\n  errors.push(\n    `TASK_COUNT_MISMATCH:${orchestration?.taskCount}:${tasks.length}`\n  );\n}\n\n/*\n * --------------------------------------------------\n * 7. Проверяем каждую задачу\n * --------------------------------------------------\n */\n\nconst seenIds = new Set();\n\ntasks.forEach((task, index) => {\n\n  const expectedPosition =\n    index + 1;\n\n  const id =\n    typeof task?.id === 'string'\n      ? task.id.trim()\n      : '';\n\n  const taskRoute =\n    String(task?.route ?? '')\n      .trim()\n      .toUpperCase();\n\n  const text =\n    typeof task?.text === 'string'\n      ? task.text.trim()\n      : '';\n\n  const dependsOn =\n    Array.isArray(task?.depends_on)\n      ? task.depends_on\n      : null;\n\n  /*\n   * ID\n   */\n\n  if (!id) {\n    errors.push(\n      `TASK_${expectedPosition}_MISSING_ID`\n    );\n  }\n\n  if (id && seenIds.has(id)) {\n    errors.push(\n      `DUPLICATE_TASK_ID:${id}`\n    );\n  }\n\n  if (id) {\n    seenIds.add(id);\n  }\n\n  /*\n   * route\n   */\n\n  if (\n    !allowedTaskRoutes.includes(taskRoute)\n  ) {\n    errors.push(\n      `INVALID_TASK_ROUTE:${id || expectedPosition}:${taskRoute}`\n    );\n  }\n\n  /*\n   * MULTI никогда не разрешён\n   * как route отдельной задачи.\n   */\n\n  if (taskRoute === 'MULTI') {\n    errors.push(\n      `MULTI_NOT_ALLOWED_AS_TASK_ROUTE:${id}`\n    );\n  }\n\n  /*\n   * text\n   */\n\n  if (!text) {\n    errors.push(\n      `EMPTY_TASK_TEXT:${id || expectedPosition}`\n    );\n  }\n\n  /*\n   * depends_on\n   */\n\n  if (dependsOn === null) {\n    errors.push(\n      `INVALID_DEPENDS_ON:${id || expectedPosition}`\n    );\n  }\n});\n\n/*\n * --------------------------------------------------\n * 8. Проверяем зависимости\n * после того, как собраны все ID.\n * --------------------------------------------------\n */\n\ntasks.forEach((task, index) => {\n\n  const id =\n    String(task?.id ?? '').trim();\n\n  const dependsOn =\n    Array.isArray(task?.depends_on)\n      ? task.depends_on\n      : [];\n\n  for (const rawDependency of dependsOn) {\n\n    const dependencyId =\n      String(rawDependency ?? '').trim();\n\n    if (!dependencyId) {\n      errors.push(\n        `EMPTY_DEPENDENCY:${id}`\n      );\n      continue;\n    }\n\n    /*\n     * Зависимость должна существовать.\n     */\n\n    if (!seenIds.has(dependencyId)) {\n      errors.push(\n        `UNKNOWN_DEPENDENCY:${id}:${dependencyId}`\n      );\n      continue;\n    }\n\n    /*\n     * Задача не может зависеть сама от себя.\n     */\n\n    if (dependencyId === id) {\n      errors.push(\n        `SELF_DEPENDENCY:${id}`\n      );\n      continue;\n    }\n\n    /*\n     * Для нашей текущей архитектуры разрешаем\n     * зависимость только от предыдущей задачи.\n     *\n     * Это одновременно защищает от циклов.\n     */\n\n    const dependencyIndex =\n      tasks.findIndex(\n        item =>\n          String(item?.id ?? '').trim() ===\n          dependencyId\n      );\n\n    if (\n      dependencyIndex >= index\n    ) {\n      errors.push(\n        `FORWARD_DEPENDENCY_NOT_ALLOWED:${id}:${dependencyId}`\n      );\n    }\n  }\n});\n\n/*\n * --------------------------------------------------\n * 9. Проверяем авторизацию ADMIN\n * --------------------------------------------------\n */\n\nconst actorRole =\n  String(input.actor?.role ?? 'CLIENT')\n    .trim()\n    .toUpperCase();\n\nif (actorRole !== 'ADMIN') {\n\n  const unauthorizedAdminTask =\n    tasks.find(\n      task =>\n        String(task?.route ?? '')\n          .trim()\n          .toUpperCase() === 'ADMIN'\n    );\n\n  if (unauthorizedAdminTask) {\n    errors.push(\n      `UNAUTHORIZED_ADMIN_TASK:${unauthorizedAdminTask.id}`\n    );\n  }\n}\n\n/*\n * --------------------------------------------------\n * 10. Проверяем согласованность SINGLE\n * --------------------------------------------------\n */\n\nif (mode === 'SINGLE') {\n\n  if (tasks.length !== 1) {\n    errors.push(\n      `SINGLE_WITH_TASK_COUNT:${tasks.length}`\n    );\n  }\n\n  const firstTask =\n    tasks[0] ?? null;\n\n  if (\n    firstTask &&\n    route !==\n      String(firstTask.route ?? '')\n        .trim()\n        .toUpperCase()\n  ) {\n    errors.push(\n      `SINGLE_ROUTE_MISMATCH:${route}:${firstTask.route}`\n    );\n  }\n\n  if (!orchestration?.activeTask) {\n    errors.push(\n      'SINGLE_MISSING_ACTIVE_TASK'\n    );\n  }\n\n  if (\n    orchestration?.activeTask &&\n    firstTask &&\n    orchestration.activeTask.id !==\n      firstTask.id\n  ) {\n    errors.push(\n      'SINGLE_ACTIVE_TASK_MISMATCH'\n    );\n  }\n}\n\n/*\n * --------------------------------------------------\n * 11. Проверяем согласованность MULTI\n * --------------------------------------------------\n */\n\nif (mode === 'MULTI') {\n\n  if (tasks.length < 2) {\n    errors.push(\n      `MULTI_WITH_TASK_COUNT:${tasks.length}`\n    );\n  }\n\n  if (route !== 'MULTI') {\n    errors.push(\n      `MULTI_INVALID_TOP_ROUTE:${route}`\n    );\n  }\n\n  if (\n    orchestration?.activeTask !== null &&\n    orchestration?.activeTask !== undefined\n  ) {\n    errors.push(\n      'MULTI_ACTIVE_TASK_MUST_BE_NULL'\n    );\n  }\n}\n\n/*\n * --------------------------------------------------\n * 12. Если обнаружены ошибки\n * --------------------------------------------------\n */\n\nif (errors.length > 0) {\n\n  return [\n    {\n      json: {\n        ...input,\n\n        _orchestration: {\n          ...(orchestration ?? {}),\n\n          valid: false,\n\n          validationErrors:\n            errors\n        },\n\n        status: 'FAILED',\n\n        _service: {\n          ...(input._service ?? {}),\n          agent: 'CLASSIFIER',\n          error:\n            'INVALID_CLASSIFIER_OUTPUT'\n        },\n\n        _validation: {\n          valid: false,\n          errors\n        }\n      }\n    }\n  ];\n}\n\n/*\n * --------------------------------------------------\n * 13. Успешная валидация\n * --------------------------------------------------\n */\n\nreturn [\n  {\n    json: {\n      ...input,\n\n      _orchestration: {\n        ...orchestration,\n\n        route,\n        mode,\n        confidence,\n\n        valid: true,\n\n        validationErrors: []\n      },\n\n      _validation: {\n        valid: true,\n        errors: []\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        1264
+      ],
+      "id": "daab2ac0-086b-406b-b8a7-d20e5d9f497b",
+      "name": "Validate Classifier Response"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst orchestration =\n  input._orchestration ?? {};\n\nconst actorRole =\n  String(input.actor?.role ?? 'CLIENT')\n    .trim()\n    .toUpperCase();\n\nconst mode =\n  String(orchestration.mode ?? '')\n    .trim()\n    .toUpperCase();\n\nconst route =\n  String(orchestration.route ?? '')\n    .trim()\n    .toUpperCase();\n\nconst tasks =\n  Array.isArray(orchestration.tasks)\n    ? orchestration.tasks\n    : [];\n\n/*\n * Если предыдущая валидация уже обнаружила ошибку,\n * ничего не пытаемся \"исправлять\".\n */\nif (\n  input.status === 'FAILED' ||\n  input._validation?.valid === false\n) {\n  return [{ json: input }];\n}\n\n/*\n * --------------------------------------------------\n * SINGLE\n * --------------------------------------------------\n */\n\nif (mode === 'SINGLE') {\n\n  const allowedRoutes = [\n    'INFO',\n    'APPLICATION',\n    'STATE',\n    'ADMIN',\n    'UNKNOWN'\n  ];\n\n  if (!allowedRoutes.includes(route)) {\n    return [\n      {\n        json: {\n          ...input,\n\n          status: 'FAILED',\n\n          _service: {\n            ...(input._service ?? {}),\n            agent: 'CLASSIFIER',\n            error: 'INVALID_SINGLE_ROUTE'\n          }\n        }\n      }\n    ];\n  }\n\n  /*\n   * Защита ADMIN\n   */\n  if (\n    route === 'ADMIN' &&\n    actorRole !== 'ADMIN'\n  ) {\n    return [\n      {\n        json: {\n          ...input,\n\n          _orchestration: {\n            ...orchestration,\n\n            route: 'UNKNOWN',\n            routeResolved: true,\n\n            activeTask: {\n              ...(orchestration.activeTask ?? {}),\n              route: 'UNKNOWN'\n            }\n          }\n        }\n      }\n    ];\n  }\n\n  return [\n    {\n      json: {\n        ...input,\n\n        _orchestration: {\n          ...orchestration,\n\n          route,\n          mode: 'SINGLE',\n          routeResolved: true\n        }\n      }\n    }\n  ];\n}\n\n/*\n * --------------------------------------------------\n * MULTI\n * --------------------------------------------------\n */\n\nif (mode === 'MULTI') {\n\n  if (\n    route !== 'MULTI' ||\n    tasks.length < 2\n  ) {\n    return [\n      {\n        json: {\n          ...input,\n\n          status: 'FAILED',\n\n          _service: {\n            ...(input._service ?? {}),\n            agent: 'CLASSIFIER',\n            error: 'INVALID_MULTI_ROUTE'\n          }\n        }\n      }\n    ];\n  }\n\n  /*\n   * Дополнительная защита:\n   * CLIENT не может получить ADMIN task.\n   */\n  const unauthorizedAdminTask =\n    tasks.find(task =>\n      String(task?.route ?? '')\n        .trim()\n        .toUpperCase() === 'ADMIN'\n    );\n\n  if (\n    actorRole !== 'ADMIN' &&\n    unauthorizedAdminTask\n  ) {\n    return [\n      {\n        json: {\n          ...input,\n\n          status: 'FAILED',\n\n          _service: {\n            ...(input._service ?? {}),\n            agent: 'CLASSIFIER',\n            error:\n              `UNAUTHORIZED_ADMIN_TASK:${unauthorizedAdminTask.id}`\n          }\n        }\n      }\n    ];\n  }\n\n  return [\n    {\n      json: {\n        ...input,\n\n        _orchestration: {\n          ...orchestration,\n\n          route: 'MULTI',\n          mode: 'MULTI',\n          routeResolved: true,\n\n          tasks,\n          taskCount: tasks.length,\n\n          activeTask: null\n        }\n      }\n    }\n  ];\n}\n\n/*\n * --------------------------------------------------\n * Неизвестный режим\n * --------------------------------------------------\n */\n\nreturn [\n  {\n    json: {\n      ...input,\n\n      status: 'FAILED',\n\n      _service: {\n        ...(input._service ?? {}),\n        agent: 'CLASSIFIER',\n        error:\n          `INVALID_ORCHESTRATION_MODE:${mode || 'undefined'}`\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        1264
+      ],
+      "id": "f9cae9db-7434-4a4d-89db-8123c1f415aa",
+      "name": "Enforce Agent Route"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._orchestration.route }}",
+                    "rightValue": "INFO",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a531141f-478e-4ec6-ba6a-10507172e21f"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "INFO"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "0f350e0d-05f9-480b-aed9-6f3733f2b4ed",
+                    "leftValue": "={{ $json._orchestration.route }}",
+                    "rightValue": "MULTI",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MULTI"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e9ff7e71-c82a-48b0-821d-b289de618da3",
+                    "leftValue": "={{ $json._orchestration.route }}",
+                    "rightValue": "STATE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "STATE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "ce1fdbe6-d455-474a-a2fb-007e258d6308",
+                    "leftValue": "={{ $json._orchestration.route }}",
+                    "rightValue": "APPLICATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "APPLICATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b5397cb5-93aa-4cbe-8224-60317e2b15e1",
+                    "leftValue": "={{ $json._orchestration.route }}",
+                    "rightValue": "ADMIN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ADMIN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "d0ad7f0f-ca05-4203-8581-cba43f6a2579",
+                    "leftValue": "={{ $json._orchestration.route }}",
+                    "rightValue": "UNKNOWN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNKNOWN"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1184,
+        864
+      ],
+      "id": "028c7cd0-2e92-498d-b13b-a67dd7559639",
+      "name": "Agent Router"
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  json: {\n    ...$json,\n\n    intent: 'UNKNOWN',\n    action: 'NONE',\n    data: {},\n\n    response:\n      'Не удалось однозначно определить ваш запрос. Уточните, пожалуйста, что именно вы хотите узнать или сделать.',\n\n    requires_confirmation: false,\n    confirmation_type: null,\n    status: 'UNKNOWN'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        672
+      ],
+      "id": "39be1b25-6bc4-4a63-8363-7b75225c1d50",
+      "name": "Unknown Route Handler"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json;\n\nconst chatId =\n  input.meta?.externalUserId ??\n  input.context?.conversationId?.replace('tg:', '') ??\n  null;\n\nconst text =\n  String(input.response ?? '').trim();\n\nif (!chatId) {\n  throw new Error(\n    'Prepare Telegram Response: не найден Telegram chatId'\n  );\n}\n\nif (!text) {\n  throw new Error(\n    'Prepare Telegram Response: response пустой'\n  );\n}\n\nreturn {\n  json: {\n    ...input,\n\n    _telegram: {\n      chatId: String(chatId),\n      text\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2736,
+        448
+      ],
+      "id": "e6c2401e-7d27-415e-b09e-39d9d67dc62c",
+      "name": "Prepare Telegram Response"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RELINK_ARSO_DIALOG_CONTEXT",
+          "mode": "id"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "keyValue": "={{ $json._dialogMemory.conversationId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversationId": "={{ $json._dialogMemory.conversationId }}",
+            "telegramChatId": "={{ $json._dialogMemory.telegramChatId }}",
+            "intent": "={{ $json._dialogMemory.intent }}",
+            "action": "={{ $json._dialogMemory.action }}",
+            "dataJson": "={{ $json._dialogMemory.dataJson }}",
+            "lastResponse": "={{ $json._dialogMemory.lastResponse }}",
+            "originalMessage": "={{ $json._dialogMemory.originalMessage }}",
+            "status": "={{ $json._dialogMemory.status }}",
+            "expiresAt": "={{ $json._dialogMemory.expiresAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "telegramChatId",
+              "displayName": "telegramChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "intent",
+              "displayName": "intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dataJson",
+              "displayName": "dataJson",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lastResponse",
+              "displayName": "lastResponse",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "originalMessage",
+              "displayName": "originalMessage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "expiresAt",
+              "displayName": "expiresAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2896,
+        640
+      ],
+      "id": "6bac413c-fbcd-4bfd-aa06-90d3d10b593c",
+      "name": "Data Table — Save Dialog Context1",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "RELINK_02-info-agent",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1472,
+        624
+      ],
+      "id": "99437872-7d33-4c67-84b9-3772c059baed",
+      "name": "Execute Sub-workflow — INFO Agent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first()?.json ?? {};\n\nconst orchestration =\n  input._orchestration &&\n  typeof input._orchestration === 'object'\n    ? input._orchestration\n    : {};\n\nconst multi =\n  input._multi &&\n  typeof input._multi === 'object'\n    ? input._multi\n    : {};\n\nconst multiResume =\n  input._multiResume &&\n  typeof input._multiResume === 'object'\n    ? input._multiResume\n    : {};\n\n\n/*\n * ============================================================\n * HELPERS\n * ============================================================\n */\n\nfunction asArray(value) {\n  return Array.isArray(value)\n    ? value\n    : [];\n}\n\n\nfunction cleanString(\n  value,\n  fallback = ''\n) {\n\n  if (\n    value === null ||\n    value === undefined\n  ) {\n    return fallback;\n  }\n\n  const result =\n    String(value).trim();\n\n  return result || fallback;\n}\n\n\nfunction cloneData(value) {\n\n  if (\n    value &&\n    typeof value === 'object' &&\n    !Array.isArray(value)\n  ) {\n    return { ...value };\n  }\n\n  return null;\n}\n\n\nfunction normalizeDependsOn(value) {\n\n  return asArray(value)\n    .map(item =>\n      cleanString(item)\n    )\n    .filter(Boolean);\n}\n\n\n/*\n * ============================================================\n * 1. Исходный список MULTI-задач\n * ============================================================\n *\n * Приоритет:\n *\n * MULTI_RESUME.originalTasks\n * ↓\n * MULTI.originalTasks\n * ↓\n * _orchestration.tasks\n * ============================================================\n */\n\nconst rawTasks =\n\n  asArray(\n    multiResume.originalTasks\n  ).length > 0\n\n    ? asArray(\n        multiResume.originalTasks\n      )\n\n    : (\n\n        asArray(\n          multi.originalTasks\n        ).length > 0\n\n          ? asArray(\n              multi.originalTasks\n            )\n\n          : asArray(\n              orchestration.tasks\n            )\n      );\n\n\nif (rawTasks.length === 0) {\n\n  return [\n    {\n      json: {\n        ...input,\n\n        intent:\n          'UNKNOWN',\n\n        action:\n          'NONE',\n\n        data:\n          input.data ?? null,\n\n        response:\n          'Не удалось выделить задачи из составного запроса.',\n\n        requires_confirmation:\n          false,\n\n        confirmation_type:\n          null,\n\n        status:\n          'FAILED',\n\n        _service: {\n          ...(input._service ?? {}),\n\n          agent:\n            'MULTI',\n\n          error:\n            'MULTI_TASKS_EMPTY'\n        }\n      }\n    }\n  ];\n}\n\n\n/*\n * ============================================================\n * 2. Нормализуем tasks\n * ============================================================\n */\n\nconst tasks =\n  rawTasks.map(\n    (task, index) => ({\n\n      id:\n        cleanString(\n          task?.id\n        ) ||\n        `task_${index + 1}`,\n\n      route:\n        cleanString(\n          task?.route,\n          'UNKNOWN'\n        )\n          .toUpperCase(),\n\n      text:\n        cleanString(\n          task?.text\n        ),\n\n      depends_on:\n        normalizeDependsOn(\n          task?.depends_on ??\n          task?.dependsOn\n        )\n    })\n  );\n\n\nconst taskMap =\n  new Map(\n    tasks.map(\n      task => [\n        task.id,\n        task\n      ]\n    )\n  );\n\n\n/*\n * ============================================================\n * 3. Проверяем depends_on\n * ============================================================\n */\n\nfor (const task of tasks) {\n\n  for (\n    const dependencyId\n    of task.depends_on\n  ) {\n\n    /*\n     * Зависимость указывает\n     * на несуществующий task.\n     */\n    if (\n      !taskMap.has(\n        dependencyId\n      )\n    ) {\n\n      return [\n        {\n          json: {\n            ...input,\n\n            intent:\n              'MULTI',\n\n            action:\n              'NONE',\n\n            data:\n              input.data ?? null,\n\n            response:\n              'Не удалось обработать зависимости составного запроса.',\n\n            requires_confirmation:\n              false,\n\n            confirmation_type:\n              null,\n\n            status:\n              'FAILED',\n\n            _service: {\n              ...(input._service ?? {}),\n\n              agent:\n                'MULTI',\n\n              error:\n                `UNKNOWN_MULTI_DEPENDENCY:${task.id}:${dependencyId}`\n            }\n          }\n        }\n      ];\n    }\n\n\n    /*\n     * Task не может зависеть сам от себя.\n     */\n    if (\n      dependencyId ===\n      task.id\n    ) {\n\n      return [\n        {\n          json: {\n            ...input,\n\n            intent:\n              'MULTI',\n\n            action:\n              'NONE',\n\n            data:\n              input.data ?? null,\n\n            response:\n              'Не удалось обработать зависимости составного запроса.',\n\n            requires_confirmation:\n              false,\n\n            confirmation_type:\n              null,\n\n            status:\n              'FAILED',\n\n            _service: {\n              ...(input._service ?? {}),\n\n              agent:\n                'MULTI',\n\n              error:\n                `SELF_MULTI_DEPENDENCY:${task.id}`\n            }\n          }\n        }\n      ];\n    }\n  }\n}\n\n\n/*\n * ============================================================\n * 4. Исходное сообщение пользователя\n * ============================================================\n */\n\nconst originalMessage =\n\n  cleanString(\n    multiResume.originalMessage\n  ) ||\n\n  cleanString(\n    multi.originalMessage\n  ) ||\n\n  cleanString(\n    input.message?.text\n  );\n\n\n/*\n * ============================================================\n * 5. Карта известных результатов\n * ============================================================\n */\n\nconst resultMap =\n  new Map();\n\n\nfunction normalizeResult(\n  result,\n  fallbackIndex = 0\n) {\n\n  if (\n    !result ||\n    typeof result !== 'object'\n  ) {\n    return null;\n  }\n\n\n  const taskId =\n    cleanString(\n      result.taskId ??\n      result.id\n    );\n\n\n  if (!taskId) {\n    return null;\n  }\n\n\n  const originalTask =\n    taskMap.get(\n      taskId\n    ) ?? null;\n\n\n  const originalIndex =\n    tasks.findIndex(\n      task =>\n        task.id === taskId\n    );\n\n\n  return {\n\n    taskId,\n\n\n    taskNumber:\n\n      Number.isInteger(\n        result.taskNumber\n      )\n\n        ? result.taskNumber\n\n        : (\n            originalIndex >= 0\n              ? originalIndex + 1\n              : fallbackIndex + 1\n          ),\n\n\n    route:\n\n      cleanString(\n        result.route ??\n        originalTask?.route,\n        'UNKNOWN'\n      )\n        .toUpperCase(),\n\n\n    text:\n\n      cleanString(\n        result.text ??\n        originalTask?.text\n      ),\n\n\n    status:\n\n      cleanString(\n        result.status,\n        'UNKNOWN'\n      )\n        .toUpperCase(),\n\n\n    response:\n\n      cleanString(\n        result.response\n      ),\n\n\n    dependsOn:\n\n      normalizeDependsOn(\n        result.dependsOn ??\n        result.depends_on ??\n        originalTask?.depends_on\n      ),\n\n\n    intent:\n\n      cleanString(\n        result.intent\n      ) || null,\n\n\n    action:\n\n      cleanString(\n        result.action\n      ) || null,\n\n\n    data:\n\n      cloneData(\n        result.data\n      ),\n\n\n    error:\n\n      result.error ??\n      null\n  };\n}\n\n\nfunction ingestResults(values) {\n\n  asArray(values)\n    .forEach(\n      (result, index) => {\n\n        const normalized =\n          normalizeResult(\n            result,\n            index\n          );\n\n        if (normalized) {\n\n          resultMap.set(\n            normalized.taskId,\n            normalized\n          );\n        }\n      }\n    );\n}\n\n\n/*\n * ============================================================\n * 6. Загружаем предыдущие результаты\n * ============================================================\n *\n * КРИТИЧЕСКИ ВАЖЕН ПОРЯДОК.\n *\n * data.results — сокращённая canonical-версия.\n *\n * Там обычно нет:\n *\n * response\n * taskNumber\n * text\n * dependsOn\n * error\n *\n * Поэтому data.results загружается ПЕРВЫМ,\n * а более полные результаты перезаписывают его.\n * ============================================================\n */\n\n\n/*\n * 6.1. Самый слабый fallback\n */\ningestResults(\n  input.data?.results\n);\n\n\n/*\n * 6.2. Полная история MULTI\n */\ningestResults(\n  multi.results\n);\n\n\n/*\n * 6.3. Выполненные результаты предыдущей dependency-wave\n */\ningestResults(\n  multi.completedResults\n);\n\n\n/*\n * 6.4. MULTI_RESUME имеет максимальный приоритет\n */\ningestResults(\n  multiResume.completedResults\n);\n\n\n/*\n * ============================================================\n * 7. Если Prepare Multi Tasks вызван после конкретной task\n * ============================================================\n *\n * Это позволяет использовать ноду\n * и как scheduler следующей dependency-wave.\n * ============================================================\n */\n\nconst currentTaskId =\n\n  cleanString(\n    multi.taskId\n  ) ||\n\n  cleanString(\n    orchestration\n      .activeTask\n      ?.id\n  );\n\n\nconst currentStatus =\n\n  cleanString(\n    input.status\n  )\n    .toUpperCase();\n\n\nif (\n  currentTaskId &&\n  [\n    'EXECUTED',\n    'NEED_CLARIFICATION',\n    'UNKNOWN',\n    'FAILED'\n  ].includes(\n    currentStatus\n  )\n) {\n\n  const normalized =\n    normalizeResult({\n\n      taskId:\n        currentTaskId,\n\n      taskNumber:\n        multi.taskNumber,\n\n      route:\n        multi.taskRoute ??\n        orchestration.route,\n\n      text:\n        multi.taskText ??\n        orchestration\n          .activeTask\n          ?.text,\n\n      status:\n        currentStatus,\n\n      response:\n        input.response,\n\n      dependsOn:\n        multi.dependsOn ??\n        orchestration\n          .activeTask\n          ?.depends_on,\n\n      intent:\n        input.intent,\n\n      action:\n        input.action,\n\n      data:\n        input.data,\n\n      error:\n        input._service?.error ??\n        input.error ??\n        null\n    });\n\n\n  if (normalized) {\n\n    /*\n     * Текущий фактический результат\n     * имеет максимальный приоритет.\n     */\n    resultMap.set(\n      normalized.taskId,\n      normalized\n    );\n  }\n}\n\n\n/*\n * ============================================================\n * 8. Определяем EXECUTED tasks\n * ============================================================\n */\n\nconst completedIds =\n  new Set(\n\n    [...resultMap.values()]\n\n      .filter(\n        result =>\n          result.status ===\n          'EXECUTED'\n      )\n\n      .map(\n        result =>\n          result.taskId\n      )\n  );\n\n\n/*\n * ============================================================\n * 9. Определяем tasks, которые уже имеют терминальный результат\n * ============================================================\n *\n * Их нельзя запускать повторно.\n * ============================================================\n */\n\nconst occupiedIds =\n  new Set(\n\n    [...resultMap.values()]\n\n      .filter(\n        result =>\n          [\n            'EXECUTED',\n            'NEED_CLARIFICATION',\n            'UNKNOWN',\n            'FAILED'\n          ]\n            .includes(\n              result.status\n            )\n      )\n\n      .map(\n        result =>\n          result.taskId\n      )\n  );\n\n\n/*\n * ============================================================\n * 10. Определяем runnable / blocked tasks\n * ============================================================\n *\n * Task runnable только если:\n *\n * 1. она ещё не имеет результата;\n * 2. все depends_on выполнены с EXECUTED.\n * ============================================================\n */\n\nconst runnableTasks =\n  [];\n\nconst blockedTasks =\n  [];\n\n\nfor (const task of tasks) {\n\n  /*\n   * Уже обработанную task повторно не запускаем.\n   */\n  if (\n    occupiedIds.has(\n      task.id\n    )\n  ) {\n    continue;\n  }\n\n\n  const unmetDependencies =\n\n    task.depends_on\n      .filter(\n        dependencyId =>\n          !completedIds.has(\n            dependencyId\n          )\n      );\n\n\n  if (\n    unmetDependencies.length === 0\n  ) {\n\n    runnableTasks.push(\n      task\n    );\n\n  } else {\n\n    blockedTasks.push({\n      ...task,\n\n      unmetDependencies\n    });\n  }\n}\n\n\n/*\n * ============================================================\n * 11. Собираем knownResults\n * ============================================================\n *\n * Строго в исходном порядке tasks.\n * ============================================================\n */\n\nconst knownResults =\n\n  tasks\n\n    .map(\n      task =>\n        resultMap.get(\n          task.id\n        )\n    )\n\n    .filter(Boolean);\n\n\n/*\n * Только успешно выполненные.\n */\nconst completedResults =\n\n  knownResults.filter(\n    result =>\n      result.status ===\n      'EXECUTED'\n  );\n\n\n/*\n * ============================================================\n * 12. Если runnable tasks нет\n * ============================================================\n */\n\nif (\n  runnableTasks.length === 0\n) {\n\n  const hasClarification =\n\n    knownResults.some(\n      result =>\n        result.status ===\n        'NEED_CLARIFICATION'\n    );\n\n\n  const hasFailed =\n\n    knownResults.some(\n      result =>\n        result.status ===\n        'FAILED'\n    );\n\n\n  const hasUnknown =\n\n    knownResults.some(\n      result =>\n        result.status ===\n        'UNKNOWN'\n    );\n\n\n  const allExecuted =\n\n    tasks.length > 0 &&\n\n    tasks.every(\n      task =>\n        completedIds.has(\n          task.id\n        )\n    );\n\n\n  let controlStatus =\n    'WAITING_DEPENDENCIES';\n\n\n  if (hasFailed) {\n\n    controlStatus =\n      'FAILED';\n\n  } else if (\n    hasClarification\n  ) {\n\n    controlStatus =\n      'NEED_CLARIFICATION';\n\n  } else if (\n    hasUnknown\n  ) {\n\n    controlStatus =\n      'UNKNOWN';\n\n  } else if (\n    allExecuted\n  ) {\n\n    controlStatus =\n      'EXECUTED';\n  }\n\n\n  return [\n    {\n      json: {\n        ...input,\n\n\n        /*\n         * ====================================================\n         * CONTROL\n         * ====================================================\n         */\n\n        _multiControl: {\n\n          type:\n            'NO_RUNNABLE_TASKS',\n\n          status:\n            controlStatus,\n\n          runnableTaskIds:\n            [],\n\n          blockedTaskIds:\n            blockedTasks.map(\n              task =>\n                task.id\n            ),\n\n          completedTaskIds:\n            [...completedIds]\n        },\n\n\n        /*\n         * ====================================================\n         * MULTI STATE\n         * ====================================================\n         */\n\n        _multi: {\n          ...multi,\n\n          originalMessage,\n\n          originalTasks:\n            tasks,\n\n          taskCount:\n            tasks.length,\n\n          completedResults,\n\n          results:\n            knownResults,\n\n          executionState: {\n\n            runnableTaskIds:\n              [],\n\n            blockedTaskIds:\n              blockedTasks.map(\n                task =>\n                  task.id\n              ),\n\n            completedTaskIds:\n              [...completedIds],\n\n            remainingTaskIds:\n\n              tasks\n\n                .filter(\n                  task =>\n                    !completedIds.has(\n                      task.id\n                    )\n                )\n\n                .map(\n                  task =>\n                    task.id\n                )\n          }\n        }\n      }\n    }\n  ];\n}\n\n\n/*\n * ============================================================\n * 13. Выпускаем только runnable tasks\n * ============================================================\n */\n\nreturn runnableTasks.map(\n  task => {\n\n    const taskIndex =\n      tasks.findIndex(\n        item =>\n          item.id === task.id\n      );\n\n\n    /*\n     * ========================================================\n     * Результаты dependencies\n     * ========================================================\n     *\n     * Например:\n     *\n     * task_1 = CREATE_PARENT\n     *\n     * task_2 = CREATE_CHILD\n     *\n     * task_2 получит:\n     *\n     * dependencyResults[0].data.parentId\n     * ========================================================\n     */\n\n    const dependencyResults =\n\n      task.depends_on\n\n        .map(\n          dependencyId =>\n            resultMap.get(\n              dependencyId\n            )\n        )\n\n        .filter(Boolean);\n\n\n    return {\n      json: {\n\n        ...input,\n\n\n        /*\n         * ====================================================\n         * MESSAGE\n         * ====================================================\n         *\n         * Специализированный агент получает\n         * только текст текущей task.\n         * ====================================================\n         */\n\n        message: {\n\n          ...(input.message ?? {}),\n\n          text:\n            task.text\n        },\n\n\n        /*\n         * ====================================================\n         * ORCHESTRATION\n         * ====================================================\n         */\n\n        _orchestration: {\n\n          ...orchestration,\n\n          route:\n            task.route,\n\n          routeResolved:\n            true,\n\n          source:\n            'MULTI_TASK',\n\n          mode:\n            'MULTI_TASK',\n\n          parentMode:\n            'MULTI',\n\n          pendingAction:\n            null,\n\n\n          /*\n           * Полный исходный список tasks.\n           */\n          tasks,\n\n\n          /*\n           * Активная task.\n           */\n          activeTask: {\n\n            id:\n              task.id,\n\n            route:\n              task.route,\n\n            text:\n              task.text,\n\n            depends_on:\n              [...task.depends_on]\n          },\n\n\n          taskIndex,\n\n          taskNumber:\n            taskIndex + 1,\n\n          taskCount:\n            tasks.length,\n\n\n          /*\n           * Результаты зависимостей.\n           */\n          dependencyResults\n        },\n\n\n        /*\n         * ====================================================\n         * MULTI STATE\n         * ====================================================\n         */\n\n        _multi: {\n\n          ...multi,\n\n          originalMessage,\n\n          originalTasks:\n            tasks,\n\n\n          /*\n           * Текущая task.\n           */\n          taskId:\n            task.id,\n\n          taskRoute:\n            task.route,\n\n          taskText:\n            task.text,\n\n          taskIndex,\n\n          taskNumber:\n            taskIndex + 1,\n\n          taskCount:\n            tasks.length,\n\n\n          /*\n           * DEPENDENCY\n           */\n          dependsOn:\n            [...task.depends_on],\n\n          isDependent:\n            task.depends_on.length > 0,\n\n          dependencyResults,\n\n\n          /*\n           * Уже выполненные tasks.\n           */\n          completedResults,\n\n\n          /*\n           * Полная известная история.\n           */\n          results:\n            knownResults,\n\n\n          /*\n           * Scheduler state.\n           */\n          executionState: {\n\n            runnableTaskIds:\n              runnableTasks.map(\n                item =>\n                  item.id\n              ),\n\n            blockedTaskIds:\n              blockedTasks.map(\n                item =>\n                  item.id\n              ),\n\n            completedTaskIds:\n              [...completedIds],\n\n            remainingTaskIds:\n\n              tasks\n\n                .filter(\n                  item =>\n                    !completedIds.has(\n                      item.id\n                    )\n                )\n\n                .map(\n                  item =>\n                    item.id\n                )\n          }\n        }\n      }\n    };\n  }\n);"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        432
+      ],
+      "id": "ef8abfd6-c760-4e59-b311-015d8628807e",
+      "name": "Prepare Multi Tasks"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "2989901a-6df7-4dd2-8b72-4f5549bd8fb6",
+                    "leftValue": "={{ $json._orchestration.parentMode !== 'MULTI' }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "SINGLE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._orchestration.parentMode ?? '' }}",
+                    "rightValue": "MULTI",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "1e36c014-7755-487b-9d28-4045f1fb3513"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MULTI"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1744,
+        464
+      ],
+      "id": "903c8cf7-c185-4a91-8969-5c06c8cc0b6e",
+      "name": "INFO Invocation Mode Router"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inputItems =\n  $input.all().map(\n    item => item.json ?? {}\n  );\n\n\n/*\n * ============================================================\n * 1. Защита от пустого входа\n * ============================================================\n */\n\nif (inputItems.length === 0) {\n\n  return [\n    {\n      json: {\n\n        intent:\n          'MULTI',\n\n        action:\n          'NONE',\n\n        data: {\n          taskCount: 0,\n          results: []\n        },\n\n        response:\n          'Не удалось обработать составной запрос.',\n\n        requires_confirmation:\n          false,\n\n        confirmation_type:\n          null,\n\n        status:\n          'FAILED',\n\n        _multiControl: {\n          action:\n            'STOP',\n\n          reason:\n            'EMPTY_INPUT'\n        },\n\n        _multi: {\n          completed:\n            true,\n\n          outcome:\n            'FAILED',\n\n          taskCount:\n            0,\n\n          executedCount:\n            0,\n\n          clarificationCount:\n            0,\n\n          unknownCount:\n            0,\n\n          failedCount:\n            1,\n\n          results:\n            []\n        },\n\n        _service: {\n          agent:\n            'MULTI',\n\n          error:\n            'COLLECT_MULTI_EMPTY_INPUT',\n\n          executionConfirmed:\n            false\n        }\n      }\n    }\n  ];\n}\n\n\nconst base =\n  inputItems[0];\n\n\n/*\n * ============================================================\n * 2. Helpers\n * ============================================================\n */\n\nfunction asArray(value) {\n\n  return Array.isArray(value)\n    ? value\n    : [];\n}\n\n\nfunction cleanString(\n  value,\n  fallback = ''\n) {\n\n  if (\n    value === null ||\n    value === undefined\n  ) {\n    return fallback;\n  }\n\n  const result =\n    String(value).trim();\n\n  return result || fallback;\n}\n\n\nfunction cloneData(value) {\n\n  if (\n    value &&\n    typeof value === 'object' &&\n    !Array.isArray(value)\n  ) {\n    return { ...value };\n  }\n\n  return null;\n}\n\n\nfunction normalizeDependsOn(\n  value\n) {\n\n  return asArray(value)\n\n    .map(\n      item =>\n        cleanString(item)\n    )\n\n    .filter(Boolean);\n}\n\n\n/*\n * ============================================================\n * 3. Восстанавливаем полный список исходных tasks\n * ============================================================\n */\n\nlet originalTasks =\n  [];\n\n\n/*\n * Сначала MULTI_RESUME.\n */\nfor (const item of inputItems) {\n\n  if (\n    asArray(\n      item._multiResume\n        ?.originalTasks\n    ).length > 0\n  ) {\n\n    originalTasks =\n      asArray(\n        item._multiResume\n          .originalTasks\n      );\n\n    break;\n  }\n}\n\n\n/*\n * Затем новый dependency-aware MULTI.\n */\nif (\n  originalTasks.length === 0\n) {\n\n  for (const item of inputItems) {\n\n    if (\n      asArray(\n        item._multi\n          ?.originalTasks\n      ).length > 0\n    ) {\n\n      originalTasks =\n        asArray(\n          item._multi\n            .originalTasks\n        );\n\n      break;\n    }\n  }\n}\n\n\n/*\n * Старый fallback.\n */\nif (\n  originalTasks.length === 0\n) {\n\n  for (const item of inputItems) {\n\n    if (\n      asArray(\n        item._orchestration\n          ?.tasks\n      ).length > 0\n    ) {\n\n      originalTasks =\n        asArray(\n          item._orchestration\n            .tasks\n        );\n\n      break;\n    }\n  }\n}\n\n\n/*\n * Нормализация.\n */\noriginalTasks =\n  originalTasks.map(\n    (task, index) => ({\n\n      id:\n        cleanString(\n          task?.id\n        ) ||\n        `task_${index + 1}`,\n\n      route:\n        cleanString(\n          task?.route,\n          'UNKNOWN'\n        )\n          .toUpperCase(),\n\n      text:\n        cleanString(\n          task?.text\n        ),\n\n      depends_on:\n        normalizeDependsOn(\n          task?.depends_on ??\n          task?.dependsOn\n        )\n    })\n  );\n\n\n/*\n * Последний fallback:\n * восстанавливаем tasks из текущих items.\n */\nif (\n  originalTasks.length === 0\n) {\n\n  originalTasks =\n\n    inputItems\n\n      .map(\n        (item, index) => ({\n\n          id:\n\n            cleanString(\n              item._multi\n                ?.taskId\n            ) ||\n\n            cleanString(\n              item._orchestration\n                ?.activeTask\n                ?.id\n            ) ||\n\n            `task_${index + 1}`,\n\n\n          route:\n\n            cleanString(\n\n              item._multi\n                ?.taskRoute ??\n\n              item._orchestration\n                ?.route,\n\n              'UNKNOWN'\n\n            )\n              .toUpperCase(),\n\n\n          text:\n\n            cleanString(\n\n              item._multi\n                ?.taskText ??\n\n              item._orchestration\n                ?.activeTask\n                ?.text\n            ),\n\n\n          depends_on:\n\n            normalizeDependsOn(\n\n              item._multi\n                ?.dependsOn ??\n\n              item._orchestration\n                ?.activeTask\n                ?.depends_on\n            )\n        })\n      )\n\n      .filter(\n        task =>\n          task.id\n      );\n}\n\n\nconst taskMap =\n  new Map(\n\n    originalTasks.map(\n      task => [\n        task.id,\n        task\n      ]\n    )\n  );\n\n\nconst taskOrder =\n  new Map(\n\n    originalTasks.map(\n      (task, index) => [\n        task.id,\n        index\n      ]\n    )\n  );\n\n\n/*\n * ============================================================\n * 4. Нормализация сохранённого результата\n * ============================================================\n */\n\nfunction normalizeSavedResult(\n  result,\n  fallbackIndex = 0\n) {\n\n  if (\n    !result ||\n    typeof result !== 'object'\n  ) {\n    return null;\n  }\n\n\n  const taskId =\n    cleanString(\n      result.taskId ??\n      result.id\n    );\n\n\n  if (!taskId) {\n    return null;\n  }\n\n\n  const originalTask =\n    taskMap.get(\n      taskId\n    ) ?? null;\n\n\n  const taskIndex =\n\n    taskOrder.has(taskId)\n\n      ? taskOrder.get(taskId)\n\n      : fallbackIndex;\n\n\n  return {\n\n    taskId,\n\n\n    taskNumber:\n\n      Number.isInteger(\n        result.taskNumber\n      )\n\n        ? result.taskNumber\n\n        : taskIndex + 1,\n\n\n    route:\n\n      cleanString(\n\n        result.route ??\n        originalTask?.route,\n\n        'UNKNOWN'\n\n      )\n        .toUpperCase(),\n\n\n    text:\n\n      cleanString(\n\n        result.text ??\n        originalTask?.text\n      ),\n\n\n    status:\n\n      cleanString(\n        result.status,\n        'UNKNOWN'\n      )\n        .toUpperCase(),\n\n\n    response:\n\n      cleanString(\n        result.response\n      ),\n\n\n    dependsOn:\n\n      normalizeDependsOn(\n\n        result.dependsOn ??\n        result.depends_on ??\n        originalTask?.depends_on\n      ),\n\n\n    intent:\n\n      cleanString(\n        result.intent\n      ) || null,\n\n\n    action:\n\n      cleanString(\n        result.action\n      ) || null,\n\n\n    data:\n\n      cloneData(\n        result.data\n      ),\n\n\n    error:\n\n      result.error ??\n      null\n  };\n}\n\n\n/*\n * ============================================================\n * 5. Нормализация текущего результата агента\n * ============================================================\n */\n\nfunction normalizeCurrentResult(\n  item,\n  fallbackIndex = 0\n) {\n\n  const taskId =\n\n    cleanString(\n      item._multi\n        ?.taskId\n    ) ||\n\n    cleanString(\n      item._orchestration\n        ?.activeTask\n        ?.id\n    ) ||\n\n    `task_${fallbackIndex + 1}`;\n\n\n  const originalTask =\n    taskMap.get(\n      taskId\n    ) ?? null;\n\n\n  const taskIndex =\n\n    taskOrder.has(taskId)\n\n      ? taskOrder.get(taskId)\n\n      : fallbackIndex;\n\n\n  return {\n\n    taskId,\n\n\n    taskNumber:\n\n      Number.isInteger(\n        item._multi\n          ?.taskNumber\n      )\n\n        ? item._multi\n            .taskNumber\n\n        : taskIndex + 1,\n\n\n    route:\n\n      cleanString(\n\n        item._multi\n          ?.taskRoute ??\n\n        item._orchestration\n          ?.route ??\n\n        originalTask\n          ?.route,\n\n        'UNKNOWN'\n\n      )\n        .toUpperCase(),\n\n\n    text:\n\n      cleanString(\n\n        item._multi\n          ?.taskText ??\n\n        originalTask\n          ?.text\n      ),\n\n\n    status:\n\n      cleanString(\n        item.status,\n        'FAILED'\n      )\n        .toUpperCase(),\n\n\n    response:\n\n      cleanString(\n        item.response\n      ),\n\n\n    dependsOn:\n\n      normalizeDependsOn(\n\n        item._multi\n          ?.dependsOn ??\n\n        item._orchestration\n          ?.activeTask\n          ?.depends_on ??\n\n        originalTask\n          ?.depends_on\n      ),\n\n\n    intent:\n\n      cleanString(\n        item.intent\n      ) || null,\n\n\n    action:\n\n      cleanString(\n        item.action\n      ) || null,\n\n\n    data:\n\n      cloneData(\n        item.data\n      ),\n\n\n    error:\n\n      item._service\n        ?.error ??\n\n      item.error ??\n\n      (\n        asArray(\n          item._validation\n            ?.errors\n        ).length > 0\n\n          ? asArray(\n              item._validation\n                .errors\n            ).join(', ')\n\n          : null\n      )\n  };\n}\n\n\n/*\n * ============================================================\n * 6. Карта результатов\n * ============================================================\n */\n\nconst resultMap =\n  new Map();\n\n\nfunction ingest(values) {\n\n  asArray(values)\n\n    .forEach(\n      (result, index) => {\n\n        const normalized =\n          normalizeSavedResult(\n            result,\n            index\n          );\n\n\n        if (normalized) {\n\n          resultMap.set(\n            normalized.taskId,\n            normalized\n          );\n        }\n      }\n    );\n}\n\n\n/*\n * ============================================================\n * 7. Подтягиваем результаты предыдущих волн\n * ============================================================\n */\n\nfor (const item of inputItems) {\n\n  /*\n   * MULTI_RESUME.\n   */\n  ingest(\n    item._multiResume\n      ?.completedResults\n  );\n\n\n  /*\n   * Dependency-aware MULTI.\n   */\n  ingest(\n    item._multi\n      ?.completedResults\n  );\n\n\n  ingest(\n    item._multi\n      ?.results\n  );\n\n\n  /*\n   * Канонический data.results.\n   */\n  ingest(\n    item.data\n      ?.results\n  );\n}\n\n\n/*\n * ============================================================\n * 8. Сохраняем другие clarification tasks при MULTI_RESUME\n * ============================================================\n */\n\nfor (const item of inputItems) {\n\n  const remainingClarifications =\n\n    asArray(\n      item._multiResume\n        ?.remainingClarificationTasks\n    );\n\n\n  remainingClarifications\n\n    .forEach(\n      (task, index) => {\n\n        const normalized =\n          normalizeSavedResult(\n            {\n\n              taskId:\n                task.id ??\n                task.taskId,\n\n              taskNumber:\n                task.taskNumber,\n\n              route:\n                task.route,\n\n              text:\n                task.text,\n\n              status:\n                'NEED_CLARIFICATION',\n\n              response:\n                task.response ??\n                '',\n\n              dependsOn:\n                task.dependsOn ??\n                task.depends_on ??\n                [],\n\n              intent:\n                task.intent,\n\n              action:\n                task.action,\n\n              data:\n                task.data,\n\n              error:\n                null\n            },\n            index\n          );\n\n\n        if (normalized) {\n\n          resultMap.set(\n            normalized.taskId,\n            normalized\n          );\n        }\n      }\n    );\n}\n\n\n/*\n * ============================================================\n * 9. Текущие результаты имеют максимальный приоритет\n * ============================================================\n */\n\ninputItems.forEach(\n  (item, index) => {\n\n    const normalized =\n      normalizeCurrentResult(\n        item,\n        index\n      );\n\n\n    resultMap.set(\n      normalized.taskId,\n      normalized\n    );\n  }\n);\n\n\n/*\n * ============================================================\n * 10. Итоговый массив известных результатов\n * ============================================================\n */\n\nlet results =\n  [...resultMap.values()];\n\n\nresults.sort(\n  (a, b) => {\n\n    const aIndex =\n\n      taskOrder.has(\n        a.taskId\n      )\n\n        ? taskOrder.get(\n            a.taskId\n          )\n\n        : (\n            Number(\n              a.taskNumber\n            ) ||\n            999\n          );\n\n\n    const bIndex =\n\n      taskOrder.has(\n        b.taskId\n      )\n\n        ? taskOrder.get(\n            b.taskId\n          )\n\n        : (\n            Number(\n              b.taskNumber\n            ) ||\n            999\n          );\n\n\n    return (\n      aIndex -\n      bIndex\n    );\n  }\n);\n\n\n/*\n * ============================================================\n * 11. Разделяем результаты по status\n * ============================================================\n */\n\nconst executedResults =\n\n  results.filter(\n    result =>\n      result.status ===\n      'EXECUTED'\n  );\n\n\nconst clarificationResults =\n\n  results.filter(\n    result =>\n      result.status ===\n      'NEED_CLARIFICATION'\n  );\n\n\nconst unknownResults =\n\n  results.filter(\n    result =>\n      result.status ===\n      'UNKNOWN'\n  );\n\n\nconst failedResults =\n\n  results.filter(\n    result =>\n      result.status ===\n      'FAILED'\n  );\n\n\nconst executedIds =\n  new Set(\n\n    executedResults.map(\n      result =>\n        result.taskId\n    )\n  );\n\n\n/*\n * ============================================================\n * 12. Какие исходные задачи ещё НЕ завершены\n * ============================================================\n */\n\nconst remainingTasks =\n\n  originalTasks.filter(\n    task =>\n      !executedIds.has(\n        task.id\n      )\n  );\n\n\n/*\n * ============================================================\n * 13. Какие remaining tasks уже разблокированы\n * ============================================================\n */\n\nconst runnableRemainingTasks =\n\n  remainingTasks.filter(\n    task =>\n\n      task.depends_on.every(\n        dependencyId =>\n          executedIds.has(\n            dependencyId\n          )\n      )\n  );\n\n\n/*\n * ============================================================\n * 14. Какие остаются заблокированными\n * ============================================================\n */\n\nconst blockedRemainingTasks =\n\n  remainingTasks\n\n    .filter(\n      task =>\n\n        !runnableRemainingTasks\n          .some(\n            runnable =>\n              runnable.id ===\n              task.id\n          )\n    )\n\n    .map(\n      task => ({\n\n        ...task,\n\n        unmetDependencies:\n\n          task.depends_on\n\n            .filter(\n              dependencyId =>\n\n                !executedIds.has(\n                  dependencyId\n                )\n            )\n      })\n    );\n\n\n/*\n * ============================================================\n * 15. Определяем outcome\n * ============================================================\n *\n * Приоритет:\n *\n * FAILED\n * NEED_CLARIFICATION\n * UNKNOWN\n * EXECUTED\n * CONTINUE\n *\n * Но EXECUTED разрешён ТОЛЬКО если\n * выполнены ВСЕ originalTasks.\n * ============================================================\n */\n\nlet outcome;\n\nlet controlAction;\n\nlet serviceError =\n  null;\n\n\nif (\n  failedResults.length > 0\n) {\n\n  outcome =\n    'FAILED';\n\n  controlAction =\n    'STOP';\n\n}\n\n\nelse if (\n  clarificationResults.length > 0\n) {\n\n  outcome =\n    'NEED_CLARIFICATION';\n\n  controlAction =\n    'STOP';\n\n}\n\n\nelse if (\n  unknownResults.length > 0\n) {\n\n  outcome =\n    'UNKNOWN';\n\n  controlAction =\n    'STOP';\n\n}\n\n\nelse if (\n  remainingTasks.length === 0\n) {\n\n  /*\n   * Только здесь MULTI реально завершена.\n   */\n  outcome =\n    'EXECUTED';\n\n  controlAction =\n    'FINISH';\n\n}\n\n\nelse if (\n  runnableRemainingTasks.length > 0\n) {\n\n  /*\n   * Есть следующая dependency-wave.\n   */\n  outcome =\n    'CONTINUE';\n\n  controlAction =\n    'CONTINUE';\n\n}\n\n\nelse {\n\n  /*\n   * Задачи остались,\n   * но ни одну нельзя запустить.\n   *\n   * Значит dependency deadlock.\n   */\n  outcome =\n    'FAILED';\n\n  controlAction =\n    'STOP';\n\n  serviceError =\n    'MULTI_DEPENDENCY_DEADLOCK';\n}\n\n\n/*\n * ============================================================\n * 16. Пользовательский response\n * ============================================================\n */\n\nlet response =\n  '';\n\n\n/*\n * NEED_CLARIFICATION\n */\nif (\n  outcome ===\n  'NEED_CLARIFICATION'\n) {\n\n  response =\n\n    clarificationResults\n\n      .map(\n        result =>\n          result.response\n      )\n\n      .filter(Boolean)\n\n      .join(\n        '\\n\\n'\n      );\n\n\n  if (!response) {\n\n    response =\n      'Уточните, пожалуйста, недостающие данные.';\n  }\n}\n\n\n/*\n * FAILED\n */\nelse if (\n  outcome ===\n  'FAILED'\n) {\n\n  response =\n    'Не удалось полностью обработать составной запрос.';\n}\n\n\n/*\n * UNKNOWN\n */\nelse if (\n  outcome ===\n  'UNKNOWN'\n) {\n\n  const knownResponses =\n\n    executedResults\n\n      .map(\n        result =>\n          result.response\n      )\n\n      .filter(Boolean);\n\n\n  response =\n\n    knownResponses.length > 0\n\n      ? knownResponses.join(\n          '\\n\\n'\n        )\n\n      : 'Не удалось определить одну или несколько частей запроса.';\n}\n\n\n/*\n * EXECUTED\n */\nelse if (\n  outcome ===\n  'EXECUTED'\n) {\n\n  const responseBlocks =\n\n    originalTasks\n\n      .map(\n        task =>\n          results.find(\n            result =>\n              result.taskId ===\n              task.id\n          )\n      )\n\n      .filter(\n        result =>\n          result?.status ===\n            'EXECUTED' &&\n          result.response\n      )\n\n      .map(\n        (result, index) => {\n\n          if (\n            originalTasks.length === 1\n          ) {\n            return result.response;\n          }\n\n          return (\n            `${index + 1}. ${result.response}`\n          );\n        }\n      );\n\n\n  response =\n    responseBlocks.join(\n      '\\n\\n'\n    );\n}\n\n\n/*\n * CONTINUE\n *\n * Пользователю пока ничего не отправляем.\n */\nelse if (\n  outcome ===\n  'CONTINUE'\n) {\n\n  response =\n    '';\n}\n\n\n/*\n * ============================================================\n * 17. Исходное сообщение пользователя\n * ============================================================\n */\n\nlet originalMessage =\n\n  cleanString(\n    base._multiResume\n      ?.originalMessage\n  ) ||\n\n  cleanString(\n    base._multi\n      ?.originalMessage\n  ) ||\n\n  cleanString(\n    base.message\n      ?.text\n  );\n\n\nfor (const item of inputItems) {\n\n  originalMessage =\n\n    cleanString(\n      item._multiResume\n        ?.originalMessage\n    ) ||\n\n    cleanString(\n      item._multi\n        ?.originalMessage\n    ) ||\n\n    originalMessage;\n}\n\n\n/*\n * ============================================================\n * 18. Общее число tasks\n * ============================================================\n */\n\nconst taskCount =\n\n  originalTasks.length > 0\n\n    ? originalTasks.length\n\n    : results.length;\n\n\n/*\n * ============================================================\n * 19. В CONTINUE используем внутренний READY\n * ============================================================\n *\n * READY не должен попасть в Finalize.\n *\n * Multi Result Router обязан отправить\n * такой item обратно в Prepare Multi Tasks.\n * ============================================================\n */\n\nconst publicStatus =\n\n  outcome ===\n  'CONTINUE'\n\n    ? 'READY'\n\n    : outcome;\n\n\n/*\n * ============================================================\n * 20. Финальный output\n * ============================================================\n */\n\nreturn [\n  {\n    json: {\n\n      ...base,\n\n\n      /*\n       * Возвращаем исходное сообщение MULTI.\n       */\n      message: {\n\n        ...(base.message ?? {}),\n\n        text:\n\n          originalMessage ||\n\n          base.message?.text ||\n\n          ''\n      },\n\n\n      /*\n       * ======================================================\n       * ORCHESTRATION\n       * ======================================================\n       */\n\n      _orchestration: {\n\n        ...(base._orchestration ?? {}),\n\n        route:\n          'MULTI',\n\n        routeResolved:\n          true,\n\n        source:\n\n          outcome ===\n          'CONTINUE'\n\n            ? 'MULTI_CONTINUE'\n\n            : (\n                base._multiResume\n                  ?.active\n\n                  ? 'MULTI_RESUME'\n\n                  : 'MULTI'\n              ),\n\n        pendingAction:\n          null,\n\n        mode:\n          'MULTI',\n\n        parentMode:\n          null,\n\n        taskCount,\n\n        tasks:\n          originalTasks,\n\n        activeTask:\n          null,\n\n        taskIndex:\n          null,\n\n        taskNumber:\n          null,\n\n        valid:\n          true,\n\n        validationErrors:\n          []\n      },\n\n\n      /*\n       * ======================================================\n       * CONTROL\n       * ======================================================\n       */\n\n      _multiControl: {\n\n        action:\n          controlAction,\n\n        outcome,\n\n        runnableTaskIds:\n\n          runnableRemainingTasks\n\n            .map(\n              task =>\n                task.id\n            ),\n\n        blockedTaskIds:\n\n          blockedRemainingTasks\n\n            .map(\n              task =>\n                task.id\n            ),\n\n        completedTaskIds:\n          [...executedIds],\n\n        remainingTaskIds:\n\n          remainingTasks\n\n            .map(\n              task =>\n                task.id\n            )\n      },\n\n\n      /*\n       * ======================================================\n       * MULTI STATE\n       * ======================================================\n       */\n\n      _multi: {\n\n        ...(base._multi ?? {}),\n\n        completed:\n\n          outcome ===\n            'EXECUTED' ||\n\n          outcome ===\n            'FAILED' ||\n\n          outcome ===\n            'UNKNOWN',\n\n        outcome,\n\n        originalMessage,\n\n        originalTasks,\n\n        taskCount,\n\n\n        executedCount:\n          executedResults.length,\n\n        clarificationCount:\n          clarificationResults.length,\n\n        unknownCount:\n          unknownResults.length,\n\n        failedCount:\n          failedResults.length,\n\n\n        /*\n         * Это использует Prepare Multi Tasks\n         * на следующей волне.\n         */\n        completedResults:\n          executedResults,\n\n\n        /*\n         * Полная история.\n         */\n        results,\n\n\n        executionState: {\n\n          runnableTaskIds:\n\n            runnableRemainingTasks\n\n              .map(\n                task =>\n                  task.id\n              ),\n\n          blockedTaskIds:\n\n            blockedRemainingTasks\n\n              .map(\n                task =>\n                  task.id\n              ),\n\n          completedTaskIds:\n            [...executedIds],\n\n          remainingTaskIds:\n\n            remainingTasks\n\n              .map(\n                task =>\n                  task.id\n              )\n        }\n      },\n\n\n      /*\n       * ======================================================\n       * MULTI RESUME\n       * ======================================================\n       */\n\n      _multiResume: {\n\n        ...(base._multiResume ?? {}),\n\n        active:\n          false,\n\n        completedResults:\n          executedResults,\n\n        originalTasks,\n\n        originalMessage\n      },\n\n\n      /*\n       * ======================================================\n       * CANONICAL RESULT\n       * ======================================================\n       */\n\n      intent:\n        'MULTI',\n\n      action:\n        'NONE',\n\n      data: {\n\n        taskCount,\n\n        results:\n\n          results.map(\n            result => ({\n\n              taskId:\n                result.taskId,\n\n              route:\n                result.route,\n\n              intent:\n                result.intent,\n\n              action:\n                result.action,\n\n              status:\n                result.status,\n\n              data:\n                result.data\n            })\n          )\n      },\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        publicStatus,\n\n\n      _service: {\n\n        ...(base._service ?? {}),\n\n        agent:\n          'MULTI',\n\n        error:\n\n          serviceError ??\n\n          failedResults[0]\n            ?.error ??\n\n          unknownResults[0]\n            ?.error ??\n\n          null,\n\n        executionConfirmed:\n\n          outcome ===\n          'EXECUTED'\n      }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1744,
+        640
+      ],
+      "id": "df00af6a-5b8f-4a6b-a240-69b20471aba0",
+      "name": "Collect Multi Results"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "EXECUTED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "5d109d6b-aa63-455e-8dc8-52042489f19a"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "EXECUTED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "6858141c-e204-44f2-8db6-f65b66788f3a",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "NEED_CLARIFICATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "NEED_CLARIFICATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "903c4716-f595-4e1c-ae9c-e37dbdb65e25",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "UNKNOWN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNKNOWN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "82a4897e-17c8-4a3e-b1a0-89f74b67d886",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "FAILED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "FAILED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "61214f88-56ca-4dba-8fa7-a25eefac110e",
+                    "leftValue": "={{ $json._multiControl?.action ?? '' }}",
+                    "rightValue": "CONTINUE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CONTINUE"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1952,
+        464
+      ],
+      "id": "49febef4-b2a2-4448-bf60-c37a3eed7ec5",
+      "name": "Multi Result Router"
+    },
+    {
+      "parameters": {
+        "jsCode": "const result =\n  $('Collect Multi Results').first().json;\n\nreturn [\n  {\n    json: result\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2496,
+        448
+      ],
+      "id": "7bca41c6-7c0e-4a04-9095-7b24c6312c58",
+      "name": "Restore MULTI Response"
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RELINK_ARSO_DIALOG_CONTEXT",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "keyValue": "={{ $json.context.conversationId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2288,
+        448
+      ],
+      "id": "4e4f0cb3-63aa-47c1-8458-b461bd27899f",
+      "name": "Data Table — Clear Dialog Context MULTI",
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst results =\n  Array.isArray(input._multi?.results)\n    ? input._multi.results\n    : [];\n\n\n/*\n * ============================================================\n * 1. Ищем задачи, которым требуется уточнение\n * ============================================================\n */\n\nconst clarificationResults =\n  results.filter(\n    result =>\n      result.status === 'NEED_CLARIFICATION'\n  );\n\nif (clarificationResults.length === 0) {\n  throw new Error(\n    'Prepare Multi Clarification Context: не найдена задача NEED_CLARIFICATION'\n  );\n}\n\n\n/*\n * Первая задача — та, которую уточняем сейчас.\n * Остальные, если появятся, сохраняем на потом.\n */\nconst pendingResult =\n  clarificationResults[0];\n\n\n/*\n * ============================================================\n * 2. Исходный список задач MULTI\n * ============================================================\n */\n\nconst originalTasks =\n  Array.isArray(input._orchestration?.tasks)\n    ? input._orchestration.tasks\n    : [];\n\n\nfunction findOriginalTask(taskId) {\n\n  return (\n    originalTasks.find(\n      task => task.id === taskId\n    ) ?? null\n  );\n}\n\n\nfunction buildPendingTask(result) {\n\n  const original =\n    findOriginalTask(result.taskId);\n\n  return {\n    id:\n      result.taskId ??\n      original?.id ??\n      null,\n\n    route:\n      result.route ??\n      original?.route ??\n      null,\n\n    text:\n      result.text ??\n      original?.text ??\n      '',\n\n    depends_on:\n      Array.isArray(result.dependsOn)\n        ? result.dependsOn\n        : (\n            Array.isArray(original?.depends_on)\n              ? original.depends_on\n              : []\n          ),\n\n    intent:\n      result.intent ?? null,\n\n    action:\n      result.action ?? null,\n\n    data:\n      result.data ?? {},\n\n    response:\n      result.response ?? ''\n  };\n}\n\n\n/*\n * ============================================================\n * 3. Текущая незавершённая задача\n * ============================================================\n */\n\nconst pendingTask =\n  buildPendingTask(pendingResult);\n\n\n/*\n * ============================================================\n * 4. Уже выполненные задачи\n * ============================================================\n */\n\nconst completedResults =\n  results\n    .filter(\n      result =>\n        result.status === 'EXECUTED'\n    )\n    .map(result => ({\n      taskId:\n        result.taskId ?? null,\n\n      taskNumber:\n        result.taskNumber ?? null,\n\n      route:\n        result.route ?? null,\n\n      text:\n        result.text ?? '',\n\n      status:\n        result.status,\n\n      response:\n        result.response ?? '',\n\n      dependsOn:\n        Array.isArray(result.dependsOn)\n          ? result.dependsOn\n          : [],\n\n      intent:\n        result.intent ?? null,\n\n      action:\n        result.action ?? null,\n\n      data:\n        result.data ?? null,\n\n      error:\n        result.error ?? null\n    }));\n\n\n/*\n * ============================================================\n * 5. Другие задачи, которым тоже может понадобиться уточнение\n * ============================================================\n */\n\nconst remainingClarificationTasks =\n  clarificationResults\n    .slice(1)\n    .map(buildPendingTask);\n\n\n/*\n * ============================================================\n * 6. Исходное сообщение пользователя\n * ============================================================\n */\n\nconst originalMessage =\n  input._multi?.originalMessage ??\n  input.message?.text ??\n  '';\n\n\n/*\n * ============================================================\n * 7. Формируем pendingClarification MULTI\n * ============================================================\n */\n\nconst now =\n  new Date();\n\nconst pendingClarification = {\n\n  type:\n    'MULTI',\n\n  source:\n    'MULTI',\n\n  pendingTask,\n\n  completedResults,\n\n  remainingClarificationTasks,\n\n  originalTasks,\n\n  taskCount:\n    originalTasks.length ||\n    input._orchestration?.taskCount ||\n    results.length,\n\n  originalMessage,\n\n  createdAt:\n    now.toISOString()\n};\n\n\n/*\n * ============================================================\n * 8. Записываем pendingClarification в context\n * ============================================================\n */\n\nconst context = {\n  ...(input.context ?? {}),\n\n  additionalData: {\n    ...(input.context?.additionalData ?? {}),\n\n    pendingClarification\n  }\n};\n\n\n/*\n * ============================================================\n * 9. Telegram / conversation ID\n * ============================================================\n */\n\nconst conversationId =\n  context.conversationId ??\n  input.actor?.id ??\n  null;\n\nconst telegramChatId =\n  input.meta?.externalUserId ??\n  (\n    typeof input.actor?.id === 'string'\n      ? input.actor.id.replace(/^tg:/, '')\n      : null\n  );\n\n\nif (!conversationId) {\n  throw new Error(\n    'Prepare Multi Clarification Context: отсутствует conversationId'\n  );\n}\n\n\n/*\n * ============================================================\n * 10. Текст вопроса пользователю\n * ============================================================\n */\n\nconst clarificationResponse =\n  pendingTask.response ||\n  input.response ||\n  'Уточните, пожалуйста, недостающие данные.';\n\n\n/*\n * ============================================================\n * 11. TTL — 24 часа\n * ============================================================\n */\n\nconst expiresAt =\n  new Date(\n    now.getTime() +\n    24 * 60 * 60 * 1000\n  );\n\n\n/*\n * ============================================================\n * 12. Структура именно для Data Table — Save Dialog Context\n * ============================================================\n */\n\nconst dialogMemory = {\n\n  conversationId,\n\n  telegramChatId,\n\n  intent:\n    pendingTask.intent ??\n    'MULTI',\n\n  action:\n    pendingTask.action ??\n    'NONE',\n\n  /*\n   * В MULTI сохраняем ВСЁ состояние продолжения,\n   * а не только data конкретного агента.\n   */\n  dataJson:\n    JSON.stringify(\n      pendingClarification\n    ),\n\n  lastResponse:\n    clarificationResponse,\n\n  originalMessage,\n\n  status:\n    'NEED_CLARIFICATION',\n\n  updatedAt:\n    now.toISOString(),\n\n  expiresAt:\n    expiresAt.toISOString()\n};\n\n\n/*\n * ============================================================\n * 13. Output\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...input,\n\n    context,\n\n    response:\n      clarificationResponse,\n\n    status:\n      'NEED_CLARIFICATION',\n\n    _dialogMemory:\n      dialogMemory\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2736,
+        640
+      ],
+      "id": "b90dfdee-31a8-4eaa-bb5c-dd21f1c34fbf",
+      "name": "Prepare Multi Clarification Context"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let source = null;\n\n/*\n * Сначала пытаемся восстановить MULTI clarification.\n */\ntry {\n  const multi =\n    $('Prepare Multi Clarification Context').first().json;\n\n  if (\n    multi &&\n    multi.status === 'NEED_CLARIFICATION' &&\n    typeof multi.response === 'string' &&\n    multi.response.trim()\n  ) {\n    source = multi;\n  }\n} catch (error) {\n  // Эта ветка могла не выполняться.\n}\n\n/*\n * Если MULTI не выполнялся —\n * восстанавливаем обычный SINGLE clarification.\n */\nif (!source) {\n  try {\n    const single =\n      $('Prepare INFO Clarification Context').first().json;\n\n    if (\n      single &&\n      typeof single.response === 'string' &&\n      single.response.trim()\n    ) {\n      source = single;\n    }\n  } catch (error) {\n    // Эта ветка могла не выполняться.\n  }\n}\n\nif (!source) {\n  throw new Error(\n    'Restore Clarification Response: не найден текст уточнения'\n  );\n}\n\nreturn {\n  json: source\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3088,
+        640
+      ],
+      "id": "a4a30c90-a540-4ffd-916e-96b65d371e99",
+      "name": "Restore Clarification Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst pending =\n  input.context\n    ?.additionalData\n    ?.pendingClarification ?? null;\n\n\n/*\n * ============================================================\n * 1. Если это не MULTI clarification — ничего не меняем\n * ============================================================\n */\n\nconst isMulti =\n  pending &&\n  (\n    pending.type === 'MULTI' ||\n    pending.source === 'MULTI' ||\n    pending.pendingTask != null\n  );\n\n\nif (!isMulti) {\n\n  return {\n    json: input\n  };\n}\n\n\n/*\n * ============================================================\n * 2. Незавершённая задача\n * ============================================================\n */\n\nconst pendingTask =\n  pending.pendingTask ?? null;\n\n\nif (!pendingTask) {\n\n  return {\n    json: {\n      ...input,\n\n      _orchestration: {\n        ...(input._orchestration ?? {}),\n\n        route:\n          null,\n\n        routeResolved:\n          false,\n\n        source:\n          'MULTI_RESUME_NO_PENDING_TASK',\n\n        valid:\n          false,\n\n        validationErrors: [\n          'MULTI_RESUME_NO_PENDING_TASK'\n        ]\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 3. КРИТИЧЕСКИ ВАЖНО:\n *    восстанавливаем ранее известные данные задачи\n * ============================================================\n *\n * Например после:\n *\n * \"Сколько занятий осталось у Максима?\"\n *\n * здесь должно сохраниться:\n *\n * childName = Максим\n * direction = null\n */\n\nconst savedData = {\n  ...(pendingTask.data ?? {})\n};\n\n\n/*\n * Поддержка старого формата, если какие-то поля\n * случайно оказались непосредственно в pendingTask.\n */\nif (\n  savedData.childName == null &&\n  pendingTask.childName != null\n) {\n  savedData.childName =\n    pendingTask.childName;\n}\n\n\nif (\n  savedData.direction == null &&\n  pendingTask.direction != null\n) {\n  savedData.direction =\n    pendingTask.direction;\n}\n\n\nif (\n  savedData.applicationId == null &&\n  pendingTask.applicationId != null\n) {\n  savedData.applicationId =\n    pendingTask.applicationId;\n}\n\n\n/*\n * ============================================================\n * 4. Сохраняем полное MULTI-состояние\n * ============================================================\n */\n\nconst completedResults =\n  Array.isArray(pending.completedResults)\n    ? pending.completedResults\n    : [];\n\n\nconst remainingClarificationTasks =\n  Array.isArray(\n    pending.remainingClarificationTasks\n  )\n    ? pending.remainingClarificationTasks\n    : [];\n\n\nconst originalTasks =\n  Array.isArray(pending.originalTasks)\n    ? pending.originalTasks\n    : [];\n\n\n/*\n * ============================================================\n * 5. Создаём clarification специально для агента\n * ============================================================\n *\n * Именно этот объект увидит Enforce State Rules.\n *\n * ВАЖНО:\n * data содержит уже известные значения.\n */\n\nconst agentPendingClarification = {\n\n  source:\n    'MULTI_RESUME',\n\n  taskId:\n    pendingTask.id ?? null,\n\n  intent:\n    pendingTask.intent ?? null,\n\n  action:\n    pendingTask.action ?? null,\n\n  data:\n    savedData\n};\n\n\n/*\n * ============================================================\n * 6. Обновляем context\n * ============================================================\n */\n\nconst context = {\n\n  ...(input.context ?? {}),\n\n  additionalData: {\n\n    ...(input.context?.additionalData ?? {}),\n\n    pendingClarification:\n      agentPendingClarification\n  }\n};\n\n\n/*\n * ============================================================\n * 7. Активная задача\n * ============================================================\n */\n\nconst activeTask = {\n\n  id:\n    pendingTask.id ?? 'task_1',\n\n  route:\n    pendingTask.route ?? null,\n\n  text:\n    pendingTask.text ?? '',\n\n  depends_on:\n    Array.isArray(pendingTask.depends_on)\n      ? pendingTask.depends_on\n      : (\n          Array.isArray(pendingTask.dependsOn)\n            ? pendingTask.dependsOn\n            : []\n        )\n};\n\n\n/*\n * ============================================================\n * 8. MULTI metadata текущей задачи\n * ============================================================\n */\n\nconst originalIndex =\n  originalTasks.findIndex(\n    task =>\n      task.id === activeTask.id\n  );\n\nconst taskIndex =\n  originalIndex >= 0\n    ? originalIndex\n    : 0;\n\n\n/*\n * ============================================================\n * 9. Финальный результат\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...input,\n\n    /*\n     * Текущее сообщение НЕ заменяем.\n     *\n     * Если пользователь написал:\n     *\n     * \"карате\"\n     *\n     * message.text остаётся \"карате\".\n     */\n    message: {\n      ...(input.message ?? {})\n    },\n\n    context,\n\n    _multiResume: {\n\n      active:\n        true,\n\n      pendingTask: {\n        ...pendingTask,\n        data:\n          savedData\n      },\n\n      completedResults,\n\n      remainingClarificationTasks,\n\n      originalTasks,\n\n      originalMessage:\n        pending.originalMessage ??\n        input.message?.text ??\n        ''\n    },\n\n    _multi: {\n\n      ...(input._multi ?? {}),\n\n      originalMessage:\n        pending.originalMessage ??\n        input._multi?.originalMessage ??\n        '',\n\n      taskId:\n        activeTask.id,\n\n      taskRoute:\n        activeTask.route,\n\n      taskText:\n        activeTask.text,\n\n      taskIndex,\n\n      taskNumber:\n        taskIndex + 1,\n\n      taskCount:\n        pending.taskCount ??\n        originalTasks.length ??\n        1,\n\n      dependsOn:\n        activeTask.depends_on,\n\n      isDependent:\n        activeTask.depends_on.length > 0\n    },\n\n    _orchestration: {\n\n      ...(input._orchestration ?? {}),\n\n      route:\n        activeTask.route,\n\n      routeResolved:\n        true,\n\n      source:\n        'MULTI_CLARIFICATION',\n\n      pendingAction:\n        pendingTask.action ?? null,\n\n      mode:\n        'MULTI_RESUME',\n\n      parentMode:\n        'MULTI',\n\n      taskCount:\n        pending.taskCount ??\n        originalTasks.length ??\n        1,\n\n      tasks:\n        originalTasks,\n\n      activeTask,\n\n      taskIndex,\n\n      taskNumber:\n        taskIndex + 1,\n\n      valid:\n        true,\n\n      validationErrors:\n        []\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        832
+      ],
+      "id": "0b6901cc-0e0b-449b-94e6-c04742015c2d",
+      "name": "Resume Multi Clarification"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "RELINK_04-state-agent",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1472,
+        944
+      ],
+      "id": "94078387-93c4-4c39-8262-f4f5c29a048f",
+      "name": "Execute Sub-workflow — STATE Agent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "2989901a-6df7-4dd2-8b72-4f5549bd8fb6",
+                    "leftValue": "={{ $json._orchestration?.parentMode }}",
+                    "rightValue": "MULTI",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MULTI"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "SINGLE"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1728,
+        816
+      ],
+      "id": "55b40221-0c5d-491c-979b-dd975d3e7d33",
+      "name": "STATE Invocation Mode Router"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "RELINK_03-application-agent",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1472,
+        1104
+      ],
+      "id": "d59bed08-2661-4384-9534-5aa8a4e2c13a",
+      "name": "Execute Sub-workflow — APPLICATION Agent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "2989901a-6df7-4dd2-8b72-4f5549bd8fb6",
+                    "leftValue": "={{ $json._orchestration?.parentMode }}",
+                    "rightValue": "MULTI",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MULTI"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "SINGLE"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1760,
+        1040
+      ],
+      "id": "e33064cc-5290-487c-9853-3b3c4da0fe74",
+      "name": "APPLICATION Invocation Mode Router"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "RELINK_06-multi-task-executor",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1472,
+        800
+      ],
+      "id": "ea284fb6-447f-416a-bba3-188039e3f4d4",
+      "name": "Execute Sub-workflow — MULTI Task Executor",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "RELINK_05-admin-agent",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1488,
+        1312
+      ],
+      "id": "0c9b12f2-64c4-4d06-b024-ed423e8ac53c",
+      "name": "Execute Sub-workflow — ADMIN Agent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "RELINK_07-finalize-response",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1984,
+        1296
+      ],
+      "id": "201f535f-5f87-4e30-923f-bb2b38541435",
+      "name": "Execute Finalize Response",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._orchestration?.parentMode }}",
+                    "rightValue": "MULTI",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "2b7bc7e8-fdce-489d-a4c6-004d6805b985"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MULTI"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "SINGLE"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1744,
+        1296
+      ],
+      "id": "a3a85d9d-9936-42fe-9252-721aae18bcaf",
+      "name": "ADMIN Invocation Mode Router"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json._finalization?.shouldNotifyAdmin === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    },
+                    "id": "3a3378b7-9a3a-453f-9011-ca4c36fab32e"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "true"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "False"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2208,
+        1296
+      ],
+      "id": "feac312e-0794-4aca-a806-a1ea4767c355",
+      "name": "Finalization Needs Admin Notification?"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n/*\n * ARSO — Security: Verify Telegram Identity\n * + Route Authorization v2\n *\n * n8n Code Node\n * Mode: Run Once for Each Item\n */\n\nconst input = $json;\n\n// Исходное событие Telegram\nconst event = $('Telegram Trigger').first().json;\nconst initial = $('Resolve Role').first().json;\nconst msg = event.message;\n\nconst userId = String(msg?.from?.id ?? '');\nconst chatId = String(msg?.chat?.id ?? '');\n\n// 1. Проверка Telegram-события\nif (\n  !/^\\d+$/.test(userId) ||\n  !/^-?\\d+$/.test(chatId) ||\n  !Number.isSafeInteger(msg?.message_id)\n) {\n  throw new Error(\n    'ARSO_AUTH_INVALID_TELEGRAM_EVENT'\n  );\n}\n\n// 2. Проверка исходной идентичности\nconst expectedRole = initial.actor?.role;\n\nif (\n  initial.meta?.source !== 'TELEGRAM' ||\n  String(initial.meta?.externalUserId ?? '') !== userId ||\n  initial.actor?.id !== `tg:${userId}` ||\n  !['ADMIN', 'CLIENT'].includes(expectedRole)\n) {\n  throw new Error(\n    'ARSO_AUTH_INVALID_INITIAL_IDENTITY'\n  );\n}\n\n// 3. Проверка идентичности после обработки\nif (\n  input.meta?.source !== 'TELEGRAM' ||\n  String(input.meta?.externalUserId ?? '') !== userId ||\n  input.actor?.id !== `tg:${userId}` ||\n  input.actor?.role !== expectedRole ||\n  input.context?.conversationId !== `tg:${chatId}`\n) {\n  throw new Error(\n    'ARSO_AUTH_IDENTITY_MISMATCH'\n  );\n}\n\n// 4. Проверка разрешения на маршрут\nconst normalizedRoute = value =>\n  String(value ?? '').trim().toUpperCase();\n\nconst orchestration = input._orchestration ?? {};\nconst multi = input._multi ?? {};\n\nconst possibleRoutes = [\n  orchestration.route,\n  orchestration.activeTask?.route,\n  multi.taskRoute,\n  multi.pendingTask?.route,\n\n  ...(\n    Array.isArray(orchestration.tasks)\n      ? orchestration.tasks.map(\n          task => task?.route\n        )\n      : []\n  ),\n\n  ...(\n    Array.isArray(multi.originalTasks)\n      ? multi.originalTasks.map(\n          task => task?.route\n        )\n      : []\n  )\n].map(normalizedRoute);\n\n// CLIENT не может выполнять ADMIN-задачи\nif (\n  expectedRole !== 'ADMIN' &&\n  possibleRoutes.includes('ADMIN')\n) {\n  throw new Error(\n    'ARSO_AUTH_UNAUTHORIZED_ADMIN_ROUTE'\n  );\n}\n\n// 5. Возвращаем проверенные данные\nreturn {\n  json: {\n    ...input,\n\n    actor: {\n      ...(input.actor ?? {}),\n      id: `tg:${userId}`,\n      role: expectedRole\n    },\n\n    meta: {\n      ...(input.meta ?? {}),\n      source: 'TELEGRAM',\n      externalUserId: userId,\n      externalMessageId: String(msg.message_id)\n    },\n\n    context: {\n      ...(input.context ?? {}),\n      conversationId: `tg:${chatId}`\n    }\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        944
+      ],
+      "id": "0f91ff1b-880a-43d0-9f0c-8c74aa14843a",
+      "name": "Security — Verify Telegram Identity"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Command Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Telegram Input": {
+      "main": [
+        [
+          {
+            "node": "Resolve Role",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Role": {
+      "main": [
+        [
+          {
+            "node": "Project Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Input": {
+      "main": [
+        [
+          {
+            "node": "Resolve Agent Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Project Config": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Load Dialog Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Load Dialog Context": {
+      "main": [
+        [
+          {
+            "node": "Apply Dialog Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Dialog Context": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Command Router": {
+      "main": [
+        [
+          {
+            "node": "Clear Dialog Context — Command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clear Dialog Context — Command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Command Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Normalize Telegram Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Command Response": {
+      "main": [
+        [
+          {
+            "node": "Telegram — Send Response1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Dialog Context — Command": {
+      "main": [
+        [
+          {
+            "node": "Build Command Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Error Context": {
+      "main": [
+        [
+          {
+            "node": "Telegram — Send Response",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram — Notify Admin Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Agent Route": {
+      "main": [
+        [
+          {
+            "node": "Resume Multi Clarification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Already Resolved?": {
+      "main": [
+        [
+          {
+            "node": "Security — Verify Telegram Identity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Classifier Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cloud.ru — Classify Request": {
+      "main": [
+        [
+          {
+            "node": "Parse Classifier Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Classifier Request": {
+      "main": [
+        [
+          {
+            "node": "Cloud.ru — Classify Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classifier Response": {
+      "main": [
+        [
+          {
+            "node": "Validate Classifier Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Classifier Response": {
+      "main": [
+        [
+          {
+            "node": "Enforce Agent Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enforce Agent Route": {
+      "main": [
+        [
+          {
+            "node": "Security — Verify Telegram Identity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Router": {
+      "main": [
+        [
+          {
+            "node": "Execute Sub-workflow — INFO Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Multi Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute Sub-workflow — STATE Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute Sub-workflow — APPLICATION Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute Sub-workflow — ADMIN Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown Route Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unknown Route Handler": {
+      "main": [
+        [
+          {
+            "node": "Prepare Telegram Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Telegram Response": {
+      "main": [
+        [
+          {
+            "node": "Telegram — Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Save Dialog Context1": {
+      "main": [
+        [
+          {
+            "node": "Restore Clarification Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Sub-workflow — INFO Agent": {
+      "main": [
+        [
+          {
+            "node": "INFO Invocation Mode Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Multi Tasks": {
+      "main": [
+        [
+          {
+            "node": "Execute Sub-workflow — MULTI Task Executor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "INFO Invocation Mode Router": {
+      "main": [
+        [
+          {
+            "node": "Execute Finalize Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Collect Multi Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Multi Results": {
+      "main": [
+        [
+          {
+            "node": "Multi Result Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Multi Result Router": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Clear Dialog Context MULTI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Multi Clarification Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown Route Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Multi Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore MULTI Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare Telegram Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Clear Dialog Context MULTI": {
+      "main": [
+        [
+          {
+            "node": "Restore MULTI Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Multi Clarification Context": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Save Dialog Context1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Clarification Response": {
+      "main": [
+        [
+          {
+            "node": "Telegram — Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume Multi Clarification": {
+      "main": [
+        [
+          {
+            "node": "Route Already Resolved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Sub-workflow — STATE Agent": {
+      "main": [
+        [
+          {
+            "node": "STATE Invocation Mode Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STATE Invocation Mode Router": {
+      "main": [
+        [
+          {
+            "node": "Collect Multi Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute Finalize Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Sub-workflow — APPLICATION Agent": {
+      "main": [
+        [
+          {
+            "node": "APPLICATION Invocation Mode Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "APPLICATION Invocation Mode Router": {
+      "main": [
+        [
+          {
+            "node": "Collect Multi Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute Finalize Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Sub-workflow — MULTI Task Executor": {
+      "main": [
+        [
+          {
+            "node": "Collect Multi Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Sub-workflow — ADMIN Agent": {
+      "main": [
+        [
+          {
+            "node": "ADMIN Invocation Mode Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Finalize Response": {
+      "main": [
+        [
+          {
+            "node": "Finalization Needs Admin Notification?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ADMIN Invocation Mode Router": {
+      "main": [
+        [
+          {
+            "node": "Collect Multi Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute Finalize Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalization Needs Admin Notification?": {
+      "main": [
+        [
+          {
+            "node": "Build Error Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram — Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Security — Verify Telegram Identity": {
+      "main": [
+        [
+          {
+            "node": "Agent Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
