@@ -1,0 +1,679 @@
+{
+  "name": "ARSO — Finalize Response",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        256
+      ],
+      "id": "1ed58e7a-8d2d-4a32-94e7-a6fc5b26ae99",
+      "name": "Finalize Response Input"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json ?? {};\n\n\n// ============================================================\n// 1. Канонические STATUS\n// ============================================================\n\nconst allowedStatuses = [\n  'READY',\n  'NEED_CLARIFICATION',\n  'WAITING_FOR_APPROVAL',\n  'EXECUTED',\n  'FAILED',\n  'UNKNOWN'\n];\n\n\n// ============================================================\n// 2. Базовый INPUT\n// ============================================================\n\nconst actor =\n  input.actor &&\n  typeof input.actor === 'object'\n    ? input.actor\n    : {\n        id: null,\n        role: null\n      };\n\n\nconst message =\n  input.message &&\n  typeof input.message === 'object'\n    ? input.message\n    : {\n        text: ''\n      };\n\n\nconst context =\n  input.context &&\n  typeof input.context === 'object'\n    ? input.context\n    : {};\n\n\nconst meta =\n  input.meta &&\n  typeof input.meta === 'object'\n    ? input.meta\n    : {};\n\n\n// ============================================================\n// 3. Canonical Agent Output\n// ============================================================\n\nconst intent =\n  typeof input.intent === 'string' &&\n  input.intent.trim()\n    ? input.intent.trim()\n    : 'UNKNOWN';\n\n\nconst action =\n  typeof input.action === 'string' &&\n  input.action.trim()\n    ? input.action.trim()\n    : 'NONE';\n\n\nconst data =\n  input.data &&\n  typeof input.data === 'object' &&\n  !Array.isArray(input.data)\n    ? input.data\n    : {};\n\n\nlet response =\n  typeof input.response === 'string'\n    ? input.response.trim()\n    : '';\n\n\nconst requiresConfirmation =\n  input.requires_confirmation === true;\n\n\nconst confirmationType =\n  requiresConfirmation\n    ? input.confirmation_type ?? null\n    : null;\n\n\nlet status =\n  typeof input.status === 'string'\n    ? input.status.trim()\n    : '';\n\n\n// ============================================================\n// 4. Проверка status\n// ============================================================\n\nconst errors = [];\n\n\nif (!status) {\n\n  errors.push(\n    'FINAL_STATUS_MISSING'\n  );\n\n  status = 'FAILED';\n\n}\n\nelse if (!allowedStatuses.includes(status)) {\n\n  errors.push(\n    `FINAL_STATUS_INVALID:${status}`\n  );\n\n  status = 'FAILED';\n}\n\n\n// ============================================================\n// 5. READY не должен выходить из завершённого агента\n//\n// Finalize Response вызывается ПОСЛЕ специализированного\n// workflow. Поэтому READY здесь означает незавершённую\n// бизнес-операцию.\n// ============================================================\n\nif (status === 'READY') {\n\n  errors.push(\n    'UNEXECUTED_READY_RESULT'\n  );\n\n  status = 'FAILED';\n\n  response =\n    'Не удалось завершить обработку запроса.';\n}\n\n\n// ============================================================\n// 6. Защитные пользовательские ответы\n// ============================================================\n\nif (\n  status === 'EXECUTED' &&\n  !response\n) {\n\n  errors.push(\n    'EXECUTED_WITHOUT_RESPONSE'\n  );\n\n  status = 'FAILED';\n\n  response =\n    'Операция выполнена, но не удалось сформировать ответ.';\n}\n\n\nif (\n  status === 'NEED_CLARIFICATION' &&\n  !response\n) {\n\n  response =\n    'Уточните, пожалуйста, необходимые данные.';\n}\n\n\nif (\n  status === 'UNKNOWN' &&\n  !response\n) {\n\n  response =\n    'Не удалось определить, что именно нужно сделать. ' +\n    'Пожалуйста, переформулируйте запрос.';\n}\n\n\nif (\n  status === 'FAILED' &&\n  !response\n) {\n\n  response =\n    'Не удалось обработать запрос из-за технической ошибки. ' +\n    'Попробуйте ещё раз позднее.';\n}\n\n\nif (\n  status === 'WAITING_FOR_APPROVAL' &&\n  !response\n) {\n\n  response =\n    'Операция ожидает подтверждения.';\n}\n\n\n// ============================================================\n// 7. Conversation ID\n// ============================================================\n\nconst conversationId =\n  context?.conversationId ??\n  (\n    meta?.source === 'TELEGRAM' &&\n    meta?.externalUserId\n      ? `tg:${meta.externalUserId}`\n      : null\n  );\n\n\n// ============================================================\n// 8. Технические метаданные\n// ============================================================\n\nconst service =\n  input._service &&\n  typeof input._service === 'object'\n    ? input._service\n    : {};\n\n\nconst validation = {\n\n  valid:\n    errors.length === 0,\n\n  errors\n};\n\n\n// ============================================================\n// 9. Финальный канонический объект\n// ============================================================\n\nreturn {\n  json: {\n\n    actor,\n\n    message,\n\n    context,\n\n    meta,\n\n    intent,\n\n    action,\n\n    data,\n\n    response,\n\n    requires_confirmation:\n      requiresConfirmation,\n\n    confirmation_type:\n      confirmationType,\n\n    status,\n\n    _orchestration:\n      input._orchestration ?? null,\n\n    _service: {\n      ...service,\n\n      finalizer:\n        'ARSO — Finalize Response'\n    },\n\n    _finalization: {\n\n      conversationId,\n\n      originalStatus:\n        input.status ?? null,\n\n      normalizedStatus:\n        status,\n\n      valid:\n        errors.length === 0,\n\n      errors,\n\n      shouldSavePending:\n        status ===\n        'NEED_CLARIFICATION',\n\n      shouldClearPending:\n        [\n          'EXECUTED',\n          'UNKNOWN',\n          'FAILED'\n        ].includes(status),\n\n      shouldNotifyAdmin:\n        status ===\n        'FAILED',\n\n      shouldSendResponse:\n        true\n    },\n\n    _validation:\n      validation\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        256
+      ],
+      "id": "955f71dc-4af3-456e-8ca9-44aec0d5497f",
+      "name": "Normalize Final Response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f3b90885-aa0a-430f-8229-d99fb02f34a7",
+              "leftValue": "={{ $json._finalization.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        256
+      ],
+      "id": "4529cf44-f314-40e7-a016-def1622615e5",
+      "name": "Final Output Valid?"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "86e7124e-eae1-4c02-8bd4-16aad6d4da8f",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "NEED_CLARIFICATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "NEED_CLARIFICATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "EXECUTED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "513fa229-384c-4611-a0f1-16c6fc99c3a3"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "EXECUTED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "c7fe7f0c-e5f7-4fca-854a-8a1fe7754ea8",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "UNKNOWN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNKNOWN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "7727ee4b-3d80-4436-8eeb-1ca4586ce07e",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "FAILED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "FAILED"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "2ad550cb-bdb3-47b8-8d33-e19e2fb1851f",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "WAITING_FOR_APPROVAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "WAITING_FOR_APPROVAL"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        160
+      ],
+      "id": "a27e9746-2286-4dcb-8b2b-ba6f45af4678",
+      "name": "Final Status Router"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nreturn {\n  json: {\n\n    ...input,\n\n    response:\n      input.response?.trim()\n        ? input.response\n        : (\n            'Не удалось определить, что именно нужно сделать. ' +\n            'Пожалуйста, переформулируйте запрос.'\n          ),\n\n    status:\n      'UNKNOWN',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    _finalization: {\n\n      ...(input._finalization ?? {}),\n\n      shouldSavePending:\n        false,\n\n      shouldClearPending:\n        true,\n\n      shouldNotifyAdmin:\n        false,\n\n      shouldSendResponse:\n        true\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        64
+      ],
+      "id": "3bb0e356-ef19-4862-9c35-1af78c194692",
+      "name": "Build Unknown Final Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json ?? {};\n\n\n// ============================================================\n// 1. Исходный пользовательский ответ\n// ============================================================\n\nconst originalResponse =\n  typeof input.response === 'string'\n    ? input.response.trim()\n    : '';\n\n\n// ============================================================\n// 2. DB STATUS\n// ============================================================\n\nconst dbStatus =\n  String(\n    input.data?.dbStatus ??\n    input.dbStatus ??\n    ''\n  )\n    .trim()\n    .toUpperCase();\n\n\n// ============================================================\n// 3. Бизнес-ошибки\n//\n// Это НЕ технические сбои.\n// Операция была корректно обработана,\n// но запрещена бизнес-правилом.\n// ============================================================\n\nconst businessFailureStatuses =\n  new Set([\n    'COMPLETED_LESSON_CANNOT_BE_CANCELLED'\n  ]);\n\n\nconst isBusinessFailure =\n  businessFailureStatuses.has(\n    dbStatus\n  );\n\n\n// ============================================================\n// 4. Нормализуем validation errors\n// ============================================================\n\nconst validationErrors =\n  Array.isArray(\n    input._validation?.errors\n  )\n    ? input._validation.errors.filter(\n        value =>\n          value !== null &&\n          value !== undefined &&\n          String(value).trim() !== ''\n      )\n    : [];\n\n\n// ============================================================\n// 5. Finalization errors\n// ============================================================\n\nconst finalizationErrors =\n  Array.isArray(\n    input._finalization?.errors\n  )\n    ? input._finalization.errors.filter(\n        value =>\n          value !== null &&\n          value !== undefined &&\n          String(value).trim() !== ''\n      )\n    : [];\n\n\n// ============================================================\n// 6. Вспомогательная функция\n// ============================================================\n\nfunction hasMeaningfulValue(value) {\n\n  if (\n    value === null ||\n    value === undefined\n  ) {\n    return false;\n  }\n\n  if (\n    Array.isArray(value)\n  ) {\n    return value.length > 0;\n  }\n\n  if (\n    typeof value === 'string'\n  ) {\n    return value.trim() !== '';\n  }\n\n  return true;\n}\n\n\n// ============================================================\n// 7. Явные технические ошибки\n// ============================================================\n\nconst serviceError =\n  input._service?.error ??\n  null;\n\n\nconst validationError =\n  input._validationError ??\n  null;\n\n\nconst rawError =\n  input.error ??\n  null;\n\n\nconst hasTechnicalFailure =\n  !isBusinessFailure &&\n  (\n    hasMeaningfulValue(\n      serviceError\n    ) ||\n\n    hasMeaningfulValue(\n      validationError\n    ) ||\n\n    hasMeaningfulValue(\n      rawError\n    ) ||\n\n    input._validationFailed === true ||\n\n    input._validation?.valid === false ||\n\n    validationErrors.length > 0 ||\n\n    finalizationErrors.length > 0\n  );\n\n\n// ============================================================\n// 8. Technical error context\n// ============================================================\n\nlet technicalError =\n  null;\n\n\nif (\n  hasTechnicalFailure\n) {\n\n  technicalError =\n    serviceError ??\n    validationError ??\n    rawError ??\n    (\n      validationErrors.length > 0\n        ? validationErrors\n        : null\n    ) ??\n    (\n      finalizationErrors.length > 0\n        ? finalizationErrors\n        : null\n    ) ??\n    'UNKNOWN_TECHNICAL_ERROR';\n}\n\n\n// ============================================================\n// 9. RESPONSE\n// ============================================================\n\nlet response;\n\n\n// ------------------------------------------------------------\n// Бизнес-запрет\n// ------------------------------------------------------------\n\nif (\n  isBusinessFailure\n) {\n\n  response =\n    originalResponse ||\n    'Операция запрещена бизнес-правилами системы.';\n\n}\n\n\n// ------------------------------------------------------------\n// Техническая ошибка\n// ------------------------------------------------------------\n\nelse if (\n  hasTechnicalFailure\n) {\n\n  response =\n    'Не удалось обработать запрос из-за технической ошибки. ' +\n    'Попробуйте ещё раз позднее.';\n\n}\n\n\n// ------------------------------------------------------------\n// FAILED без технического сбоя\n//\n// Если специализированный агент уже сформировал\n// нормальный пользовательский ответ — сохраняем его.\n// ------------------------------------------------------------\n\nelse {\n\n  response =\n    originalResponse ||\n    'Операцию выполнить не удалось.';\n}\n\n\n// ============================================================\n// 10. SERVICE\n// ============================================================\n\nconst service = {\n\n  ...(\n    input._service &&\n    typeof input._service === 'object' &&\n    !Array.isArray(input._service)\n      ? input._service\n      : {}\n  )\n\n};\n\n\n// Удаляем старый technicalError=[],\n// который мог появиться от предыдущей версии.\ndelete service.technicalError;\n\n\n// ------------------------------------------------------------\n// Для бизнес-запрета\n// ------------------------------------------------------------\n\nif (\n  isBusinessFailure\n) {\n\n  service.failureType =\n    'BUSINESS_RULE';\n\n  service.businessFailure =\n    true;\n\n}\n\n\n// ------------------------------------------------------------\n// Для настоящей технической ошибки\n// ------------------------------------------------------------\n\nelse if (\n  hasTechnicalFailure\n) {\n\n  service.failureType =\n    'TECHNICAL';\n\n  service.businessFailure =\n    false;\n\n  service.technicalError =\n    technicalError;\n\n}\n\n\n// ------------------------------------------------------------\n// Обычный FAILED\n// ------------------------------------------------------------\n\nelse {\n\n  service.failureType =\n    'BUSINESS_OPERATION';\n\n  service.businessFailure =\n    false;\n\n}\n\n\n// ============================================================\n// 11. RESULT\n// ============================================================\n\nreturn {\n  json: {\n\n    ...input,\n\n    response,\n\n    status:\n      'FAILED',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    _service:\n      service,\n\n    _finalization: {\n\n      ...(\n        input._finalization ??\n        {}\n      ),\n\n      shouldSavePending:\n        false,\n\n      shouldClearPending:\n        true,\n\n      // КРИТИЧЕСКИ:\n      // бизнес-запрет не отправляем\n      // в Telegram — Notify Admin Error.\n      shouldNotifyAdmin:\n        hasTechnicalFailure,\n\n      shouldSendResponse:\n        true\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        208
+      ],
+      "id": "3702eafd-1a53-4961-99f9-541d4007afe4",
+      "name": "Build Failed Final Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json ?? {};\n\nconst errors =\n  Array.isArray(\n    input._finalization?.errors\n  )\n    ? input._finalization.errors\n    : [\n        'INVALID_FINAL_RESPONSE'\n      ];\n\n\nreturn {\n  json: {\n\n    actor:\n      input.actor ?? null,\n\n    message:\n      input.message ?? {\n        text: ''\n      },\n\n    context:\n      input.context ?? {},\n\n    meta:\n      input.meta ?? {},\n\n    intent:\n      input.intent ?? 'UNKNOWN',\n\n    action:\n      input.action ?? 'NONE',\n\n    data:\n      input.data &&\n      typeof input.data === 'object'\n        ? input.data\n        : {},\n\n    response:\n      'Не удалось корректно завершить обработку запроса. ' +\n      'Попробуйте ещё раз позднее.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _orchestration:\n      input._orchestration ?? null,\n\n    _service: {\n\n      ...(input._service ?? {}),\n\n      finalizer:\n        'ARSO — Finalize Response',\n\n      error:\n        'INVALID_FINAL_RESPONSE'\n    },\n\n    _finalization: {\n\n      conversationId:\n        input.context?.conversationId ??\n        null,\n\n      originalStatus:\n        input.status ?? null,\n\n      normalizedStatus:\n        'FAILED',\n\n      valid:\n        false,\n\n      errors,\n\n      shouldSavePending:\n        false,\n\n      shouldClearPending:\n        true,\n\n      shouldNotifyAdmin:\n        true,\n\n      shouldSendResponse:\n        true\n    },\n\n    _validation: {\n\n      valid:\n        false,\n\n      errors\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        384
+      ],
+      "id": "505094ba-da09-4ad8-a688-e446fb26cb4f",
+      "name": "Build Invalid Final Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: $json\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1776,
+        208
+      ],
+      "id": "975dd549-7095-4086-afd8-8699e80193ac",
+      "name": "Finalize Response Output"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\n\n// ============================================================\n// Conversation ID\n// ============================================================\n\nconst conversationId =\n  input._finalization?.conversationId ??\n  input.context?.conversationId ??\n  null;\n\n\n// ============================================================\n// Telegram Chat ID\n// ============================================================\n\nlet telegramChatId = null;\n\nif (\n  input.meta?.source === 'TELEGRAM'\n) {\n\n  telegramChatId =\n    input.meta?.externalUserId ??\n    null;\n}\n\n\n// Fallback через actor.id:\n//\n// tg:REPLACE_WITH_ADMIN_TELEGRAM_ID\n// ↓\n// REPLACE_WITH_ADMIN_TELEGRAM_ID\n\nif (\n  !telegramChatId &&\n  typeof input.actor?.id === 'string' &&\n  input.actor.id.startsWith('tg:')\n) {\n\n  telegramChatId =\n    input.actor.id.substring(3);\n}\n\n\nif (telegramChatId !== null) {\n\n  telegramChatId =\n    String(telegramChatId);\n}\n\n\n// ============================================================\n// Уже существующее уточнение\n// ============================================================\n\nconst existingPending =\n  input.context\n    ?.additionalData\n    ?.pendingClarification ??\n  null;\n\n\n// ============================================================\n// Первоначальное сообщение\n//\n// Если это уже второе/третье уточнение,\n// не перезаписываем originalMessage.\n// ============================================================\n\nconst originalMessage =\n  existingPending?.originalMessage ??\n  input.message?.text ??\n  '';\n\n\n// ============================================================\n// TTL = 24 часа\n// ============================================================\n\nconst expiresAt =\n  new Date(\n    Date.now() +\n    24 * 60 * 60 * 1000\n  ).toISOString();\n\n\n// ============================================================\n// Проверка ключа памяти\n// ============================================================\n\nif (!conversationId) {\n\n  throw new Error(\n    'Finalize Response: невозможно сохранить pendingClarification — отсутствует conversationId'\n  );\n}\n\n\n// ============================================================\n// Результат\n// ============================================================\n\nreturn {\n  json: {\n\n    ...input,\n\n    _dialogMemory: {\n\n      conversationId,\n\n      telegramChatId,\n\n      intent:\n        input.intent ?? 'UNKNOWN',\n\n      action:\n        input.action ?? 'NONE',\n\n      dataJson:\n        JSON.stringify(\n          input.data ?? {}\n        ),\n\n      lastResponse:\n        input.response ?? '',\n\n      originalMessage,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      expiresAt\n    },\n\n\n    // Сохраняем исходный Final Response,\n    // потому что Data Table node вернёт\n    // собственный результат операции.\n\n    _preservedFinalResponse:\n      JSON.parse(\n        JSON.stringify(input)\n      )\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        128
+      ],
+      "id": "544f3020-eb37-4b8a-ae58-1f6c685e3ed8",
+      "name": "Prepare Pending Context"
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RELINK_ARSO_DIALOG_CONTEXT",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "keyValue": "={{ $json._dialogMemory.conversationId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "conversationId": "={{ $json._dialogMemory.conversationId }}",
+            "telegramChatId": "={{ $json._dialogMemory.telegramChatId }}",
+            "intent": "={{ $json._dialogMemory.intent }}",
+            "action": "={{ $json._dialogMemory.action }}",
+            "dataJson": "={{ $json._dialogMemory.dataJson }}",
+            "lastResponse": "={{ $json._dialogMemory.lastResponse }}",
+            "originalMessage": "={{ $json._dialogMemory.originalMessage }}",
+            "status": "={{ $json._dialogMemory.status }}",
+            "expiresAt": "={{ $json._dialogMemory.expiresAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "conversationId",
+              "displayName": "conversationId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "telegramChatId",
+              "displayName": "telegramChatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "intent",
+              "displayName": "intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dataJson",
+              "displayName": "dataJson",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "lastResponse",
+              "displayName": "lastResponse",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "originalMessage",
+              "displayName": "originalMessage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "expiresAt",
+              "displayName": "expiresAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        128
+      ],
+      "id": "a49b63a2-3624-4a89-b7ea-c61594222b1e",
+      "name": "Data Table — Save Dialog Context",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prepared =\n  $('Prepare Pending Context')\n    .first()\n    .json;\n\nconst preserved =\n  prepared\n    ._preservedFinalResponse;\n\nif (!preserved) {\n\n  throw new Error(\n    'Finalize Response: не удалось восстановить результат после сохранения Dialog Context'\n  );\n}\n\nreturn {\n  json: preserved\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        128
+      ],
+      "id": "634eb307-7981-4033-a4b1-7195b67f506d",
+      "name": "Restore Final Response After Save"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\n\n// ============================================================\n// Conversation ID\n// ============================================================\n\nconst conversationId =\n  input._finalization?.conversationId ??\n  input.context?.conversationId ??\n  null;\n\n\nif (!conversationId) {\n\n  throw new Error(\n    'Finalize Response: невозможно очистить Dialog Context — отсутствует conversationId'\n  );\n}\n\n\n// ============================================================\n// Сохраняем текущий Final Response\n// ============================================================\n\nreturn {\n  json: {\n\n    ...input,\n\n    _memoryClear: {\n      conversationId\n    },\n\n    _preservedFinalResponse:\n      JSON.parse(\n        JSON.stringify(input)\n      )\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        288
+      ],
+      "id": "d521f168-960c-4b52-9bdc-cf89d78328be",
+      "name": "Preserve Final Response Before Clear"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const preserved =\n  $('Preserve Final Response Before Clear')\n    .first()\n    .json\n    ._preservedFinalResponse;\n\n\nif (!preserved) {\n\n  throw new Error(\n    'Finalize Response: не удалось восстановить результат после очистки Dialog Context'\n  );\n}\n\n\nreturn {\n  json: preserved\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        288
+      ],
+      "id": "1ebe098d-bcbc-4014-9163-124c1b703e3b",
+      "name": "Restore Final Response After Clear"
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "RELINK_ARSO_DIALOG_CONTEXT",
+          "mode": "id"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "conversationId",
+              "keyValue": "={{ $json._memoryClear.conversationId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        288
+      ],
+      "id": "0661e259-338c-4f00-975d-d7318f17f7ae",
+      "name": "Data Table — Clear Dialog Context",
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Finalize Response Input": {
+      "main": [
+        [
+          {
+            "node": "Normalize Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Final Response": {
+      "main": [
+        [
+          {
+            "node": "Final Output Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Output Valid?": {
+      "main": [
+        [
+          {
+            "node": "Final Status Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Invalid Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Status Router": {
+      "main": [
+        [
+          {
+            "node": "Prepare Pending Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preserve Final Response Before Clear",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Unknown Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Failed Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finalize Response Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Invalid Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Pending Context": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Save Dialog Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Save Dialog Context": {
+      "main": [
+        [
+          {
+            "node": "Restore Final Response After Save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Final Response After Save": {
+      "main": [
+        [
+          {
+            "node": "Finalize Response Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Unknown Final Response": {
+      "main": [
+        [
+          {
+            "node": "Preserve Final Response Before Clear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Failed Final Response": {
+      "main": [
+        [
+          {
+            "node": "Preserve Final Response Before Clear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Invalid Final Response": {
+      "main": [
+        [
+          {
+            "node": "Preserve Final Response Before Clear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preserve Final Response Before Clear": {
+      "main": [
+        [
+          {
+            "node": "Data Table — Clear Dialog Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Final Response After Clear": {
+      "main": [
+        [
+          {
+            "node": "Finalize Response Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Table — Clear Dialog Context": {
+      "main": [
+        [
+          {
+            "node": "Restore Final Response After Clear",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
