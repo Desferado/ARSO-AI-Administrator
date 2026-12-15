@@ -77,15 +77,15 @@ Bot: 8 lessons remain.
 
 ## Repository contents
 
-The code, n8n workflow exports, database schema, deployment examples, and screenshots will be added **after review and sanitization**. This repository currently serves as the project's portfolio landing page.
+The repository now includes **9 sanitized n8n workflow exports (220 nodes)** intended for technical review.
 
-Planned directories:
+- [Workflow directory](workflows/) — all nine exported agent/orchestrator workflows
+- [Workflow import notes](workflows/README.md) — sanitization and configuration requirements
+- [Technical review guide](docs/REVIEW_GUIDE.md) — architecture and suggested reading order
+- [Publication review](docs/PUBLICATION_REVIEW.md) — precautions and static validation results
+- [Environment template](.env.example) — placeholders only, no real secrets
 
-- `workflows/` — exported n8n JSON workflows
-- `database/` — schema and sanitized sample data
-- `docs/` — technical notes, architecture, and test scenarios
-- `screenshots/` — demonstrations without personal data
-- `compose.example.yaml` — sanitized deployment example
+**Not yet included:** PostgreSQL schema/migrations, a complete runnable Docker Compose configuration, a demo video and screenshots. Those items are needed for a fully reproducible deployment.
 
 ## Security and reproducibility
 
@@ -93,7 +93,7 @@ Planned directories:
 - n8n workflow exports must be reviewed: some nodes can contain hard-coded credentials, headers, URLs, or embedded example data.
 - Any future sample dataset should be synthetic and clearly marked.
 - Role checks, ownership restrictions, and payment idempotency require continued validation before production use.
-- **Deployment instructions are incomplete until sanitized workflows and configuration are published.**
+- **The exported workflows are sanitized but not directly runnable; database migrations, deployment configuration and credential rebinding are still required.**
 
 ## What this project demonstrates
 
