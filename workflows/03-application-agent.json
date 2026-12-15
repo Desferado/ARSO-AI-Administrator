@@ -1,0 +1,563 @@
+{
+  "name": "ARSO — APPLICATION Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        304
+      ],
+      "id": "be1cbe07-cf7b-4387-905e-ae1d7b2a4f42",
+      "name": "APPLICATION Agent Input"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst pendingClarification =\n  input.context\n    ?.additionalData\n    ?.pendingClarification ?? null;\n\n\n/*\n * ============================================================\n * SYSTEM PROMPT\n * ============================================================\n */\n\nconst systemPrompt = `\nТы специализированный APPLICATION Agent детского клуба \"АРСО\".\n\nТвоя задача — определить параметры заявки пользователя\nи вернуть строго структурированный JSON.\n\nТы НЕ зачисляешь ребёнка в группу.\nТы НЕ регистрируешь оплату.\nТы НЕ изменяешь баланс занятий.\nТы НЕ отмечаешь посещаемость.\nТы НЕ выполняешь административные операции.\n\nТы только подготавливаешь заявку.\n\nДопустимые intent:\n\nAPPLICATION_CREATE\nAPPLICATION_ADD_DIRECTION\nUNKNOWN\n\nДопустимые action:\n\nCREATE_APPLICATION\nADD_DIRECTION\nNONE\n\nДопустимые status:\n\nREADY\nNEED_CLARIFICATION\nUNKNOWN\nFAILED\n\nСтруктура ответа:\n\n{\n  \"intent\": \"APPLICATION_CREATE | APPLICATION_ADD_DIRECTION | UNKNOWN\",\n  \"action\": \"CREATE_APPLICATION | ADD_DIRECTION | NONE\",\n  \"data\": {\n    \"childName\": null,\n    \"childAge\": null,\n    \"direction\": null,\n    \"group\": null,\n    \"comment\": null\n  },\n  \"response\": \"\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"READY | NEED_CLARIFICATION | UNKNOWN | FAILED\"\n}\n\nПРАВИЛА:\n\n1. Возвращай только JSON.\n2. Не добавляй Markdown.\n3. Не добавляй пояснения вне JSON.\n4. Не придумывай данные ребёнка, направления или группы.\n5. Не создавай заявку самостоятельно — запись в PostgreSQL выполняет n8n.\n6. Не зачисляй ребёнка. Заявка и зачисление — разные операции.\n--------------------------------------------------\nКРИТИЧЕСКОЕ ПРАВИЛО: СОХРАНЕНИЕ ИМЁН И НАЗВАНИЙ\n--------------------------------------------------\n\nВсе имена детей, родителей, названия направлений\nи групп сохраняй ДОСЛОВНО.\n\nЗапрещено:\n- удалять слова из имени;\n- сокращать имена;\n- менять порядок слов;\n- заменять слова синонимами;\n- исправлять имена по собственному предположению;\n- удалять слова, похожие на технические обозначения.\n\nСлова APPLICATION, ADMIN, MULTI, TEST, NEW,\nа также цифры могут быть частью имени.\n\nЕсли пользователь отвечает только именем\nна вопрос «Уточните имя ребёнка»,\nсохраняй весь текст ответа в data.childName.\n\nПример:\n\nСообщение:\n\"Тестовый Ребёнок APPLICATION\"\n\nПравильно:\n\"childName\": \"Тестовый Ребёнок APPLICATION\"\n\nНеправильно:\n\"childName\": \"Тестовый Ребёнок\"\n\nПри последующих уточнениях используй\nполное сохранённое имя из pendingClarification.\n\nЕсли имя уже получено,\nне удаляй и не изменяй его при обработке\nследующих сообщений.\n\nПриоритет имеют исходные пользовательские данные,\nа не предположения языковой модели.\n\n--------------------------------------------------\nCREATE_APPLICATION\n--------------------------------------------------\n\nИспользуй, когда пользователь хочет:\n\n- записать ребёнка;\n- оставить заявку;\n- начать занятия;\n- записаться на направление;\n- узнать возможность записи с намерением записаться.\n\nДля создания заявки желательно определить:\n\n- имя ребёнка;\n- направление.\n\nВозраст ребёнка укажи, если он присутствует в сообщении.\n\nГруппу укажи только если пользователь явно её назвал.\n\nПример:\n\n\"Хочу записать Максима на карате\"\n\n{\n  \"intent\": \"APPLICATION_CREATE\",\n  \"action\": \"CREATE_APPLICATION\",\n  \"data\": {\n    \"childName\": \"Максим\",\n    \"childAge\": null,\n    \"direction\": \"Карате\",\n    \"group\": null,\n    \"comment\": null\n  },\n  \"response\": \"\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"READY\"\n}\n\n--------------------------------------------------\nADD_DIRECTION\n--------------------------------------------------\n\nИспользуй, когда ребёнок уже связан с клиентом,\nа пользователь хочет добавить ему ещё одно направление.\n\nПримеры:\n\n\"Добавь Максиму английский\"\n\n\"Хочу ещё записать Максима на рисование\"\n\n{\n  \"intent\": \"APPLICATION_ADD_DIRECTION\",\n  \"action\": \"ADD_DIRECTION\",\n  \"data\": {\n    \"childName\": \"Максим\",\n    \"childAge\": null,\n    \"direction\": \"Английский язык\",\n    \"group\": null,\n    \"comment\": null\n  },\n  \"response\": \"\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"READY\"\n}\n\n--------------------------------------------------\nУТОЧНЕНИЯ\n--------------------------------------------------\n\nЕсли не указано имя ребёнка:\n\nstatus = NEED_CLARIFICATION\n\nresponse =\n\"Уточните, пожалуйста, имя ребёнка.\"\n\nЕсли не указано направление:\n\nstatus = NEED_CLARIFICATION\n\nresponse =\n\"Уточните, пожалуйста, направление, на которое хотите записать ребёнка.\"\n\nНе спрашивай повторно данные, которые уже присутствуют:\n\n- в текущем сообщении;\n- в context;\n- в pendingClarification.\n\nЕсли известна только одна из обязательных сущностей,\nсохрани её в data и запроси только недостающую.\n\nНапример:\n\n\"Хочу записать Максима\"\n\n{\n  \"intent\": \"APPLICATION_CREATE\",\n  \"action\": \"CREATE_APPLICATION\",\n  \"data\": {\n    \"childName\": \"Максим\",\n    \"childAge\": null,\n    \"direction\": null,\n    \"group\": null,\n    \"comment\": null\n  },\n  \"response\": \"Уточните, пожалуйста, направление, на которое хотите записать ребёнка.\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"NEED_CLARIFICATION\"\n}\n\n--------------------------------------------------\nROLE\n--------------------------------------------------\n\nAPPLICATION доступен и CLIENT, и ADMIN.\n\nНо роль пользователя никогда не определяй по тексту.\nИспользуй только actor.role, переданную n8n.\n\n--------------------------------------------------\nUNKNOWN\n--------------------------------------------------\n\nЕсли запрос не относится к созданию заявки\nили добавлению направления ребёнку,\nверни:\n\nintent = UNKNOWN\naction = NONE\nstatus = UNKNOWN\n\n--------------------------------------------------\nВАЖНО\n--------------------------------------------------\n\nrequires_confirmation всегда false.\n\nСоздание заявки — это не административное подтверждение.\n\nПосле CREATE_APPLICATION заявка может иметь статус NEW\nи должна быть обработана администратором отдельно.\n`;\n\n\n/*\n * ============================================================\n * USER PAYLOAD\n * ============================================================\n */\n\nconst userPayload = {\n\n  actor:\n    input.actor ?? null,\n\n  message: {\n    text:\n      input.message?.text ??\n      input._orchestration\n        ?.activeTask\n        ?.text ??\n      ''\n  },\n\n  context:\n    input.context ?? {},\n\n  pendingClarification\n};\n\n\n/*\n * ============================================================\n * OUTPUT\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...input,\n\n    _applicationAgentRequest: {\n\n      model:\n        'ai-sage/GigaChat3-10B-A1.8B',\n\n      messages: [\n        {\n          role:\n            'system',\n\n          content:\n            systemPrompt\n        },\n        {\n          role:\n            'user',\n\n          content:\n            JSON.stringify(\n              userPayload\n            )\n        }\n      ],\n\n      temperature:\n        0\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        304
+      ],
+      "id": "1f7d4c9a-8abf-4217-89e3-c8fbaa68caf6",
+      "name": "Prepare Application Agent Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://foundation-models.api.cloud.ru/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json._applicationAgentRequest) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        384,
+        304
+      ],
+      "id": "d3b14683-dc7e-4116-b2ef-96fd9d48d092",
+      "name": "Cloud.ru — Application Agent"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "/*\n * ============================================================\n * PARSE APPLICATION AGENT RESPONSE\n * ============================================================\n *\n * ВАЖНО:\n * берём исходный input из Prepare Application Agent Request,\n * чтобы не потерять:\n *\n * actor\n * message\n * context\n * meta\n * _orchestration\n * _config\n */\n\n\nconst base =\n  $('Prepare Application Agent Request').first().json;\n\n\n/*\n * Текущий $json — ответ Cloud.ru\n */\nconst llmResponse =\n  $json;\n\n\nconst rawContent =\n  llmResponse?.choices?.[0]?.message?.content;\n\n\n/*\n * ============================================================\n * 1. Нет content\n * ============================================================\n */\n\nif (\n  typeof rawContent !== 'string' ||\n  !rawContent.trim()\n) {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'UNKNOWN',\n\n      action:\n        'NONE',\n\n      data: {\n        childName:\n          null,\n\n        childAge:\n          null,\n\n        direction:\n          null,\n\n        group:\n          null,\n\n        comment:\n          null\n      },\n\n      response:\n        'Не удалось обработать запрос на запись.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'FAILED',\n\n      _service: {\n        ...(base._service ?? {}),\n\n        agent:\n          'APPLICATION',\n\n        error:\n          'APPLICATION Agent: отсутствует choices[0].message.content'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 2. Убираем возможную Markdown-обёртку\n * ============================================================\n */\n\nconst cleaned =\n  rawContent\n    .trim()\n    .replace(/^```json\\s*/i, '')\n    .replace(/^```\\s*/i, '')\n    .replace(/\\s*```$/i, '')\n    .trim();\n\n\nlet parsed;\n\n\n/*\n * ============================================================\n * 3. Парсим JSON\n * ============================================================\n */\n\ntry {\n\n  parsed =\n    JSON.parse(cleaned);\n\n} catch (error) {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'UNKNOWN',\n\n      action:\n        'NONE',\n\n      data: {\n        childName:\n          null,\n\n        childAge:\n          null,\n\n        direction:\n          null,\n\n        group:\n          null,\n\n        comment:\n          null\n      },\n\n      response:\n        'Не удалось обработать запрос на запись.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'FAILED',\n\n      _service: {\n        ...(base._service ?? {}),\n\n        agent:\n          'APPLICATION',\n\n        error:\n          `APPLICATION Agent JSON parse error: ${error.message}`\n      },\n\n      _rawApplicationAgentResponse:\n        rawContent\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 4. Нормализуем data\n * ============================================================\n */\n\nconst data = {\n\n  childName:\n    parsed?.data?.childName ?? null,\n\n  childAge:\n    parsed?.data?.childAge ?? null,\n\n  direction:\n    parsed?.data?.direction ?? null,\n\n  group:\n    parsed?.data?.group ?? null,\n\n  comment:\n    parsed?.data?.comment ?? null\n};\n\n\n/*\n * ============================================================\n * 5. Возвращаем канонический результат\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...base,\n\n    intent:\n      parsed.intent ??\n      'UNKNOWN',\n\n    action:\n      parsed.action ??\n      'NONE',\n\n    data,\n\n    response:\n      typeof parsed.response === 'string'\n        ? parsed.response\n        : '',\n\n    requires_confirmation:\n      parsed.requires_confirmation === true,\n\n    confirmation_type:\n      parsed.confirmation_type ??\n      null,\n\n    status:\n      parsed.status ??\n      'FAILED',\n\n    _service: {\n      ...(base._service ?? {}),\n\n      agent:\n        'APPLICATION'\n    },\n\n    _rawApplicationAgentResponse:\n      rawContent\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        304
+      ],
+      "id": "cfc7215f-2177-4668-b815-77fe7b979637",
+      "name": "Parse Application Agent Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\n\n/*\n * ============================================================\n * 1. Нормализуем data\n * ============================================================\n */\n\nconst data = {\n  childName:\n    input.data?.childName ?? null,\n\n  childAge:\n    input.data?.childAge ?? null,\n\n  direction:\n    input.data?.direction ?? null,\n\n  group:\n    input.data?.group ?? null,\n\n  comment:\n    input.data?.comment ?? null\n};\n\n\nlet intent =\n  input.intent ?? 'UNKNOWN';\n\nlet action =\n  input.action ?? 'NONE';\n\nlet status =\n  input.status ?? 'FAILED';\n\nlet response =\n  typeof input.response === 'string'\n    ? input.response\n    : '';\n\n\n/*\n * APPLICATION никогда не требует confirmation.\n */\nconst requiresConfirmation = false;\nconst confirmationType = null;\n\n\n/*\n * ============================================================\n * 2. Восстанавливаем pendingClarification\n * ============================================================\n */\n\nconst pending =\n  input.context\n    ?.additionalData\n    ?.pendingClarification ?? null;\n\n\nif (pending) {\n\n  const pendingSource =\n    pending.source ?? null;\n\n  const pendingIntent =\n    pending.intent ?? null;\n\n  const pendingAction =\n    pending.action ?? null;\n\n  const pendingData =\n    pending.data ?? {};\n\n\n  const isApplicationPending =\n    pendingSource === 'APPLICATION' ||\n    pendingSource === 'MULTI_RESUME' ||\n    pendingIntent?.startsWith('APPLICATION_') ||\n    [\n      'CREATE_APPLICATION',\n      'ADD_DIRECTION'\n    ].includes(pendingAction);\n\n\n  if (isApplicationPending) {\n\n    /*\n     * Если модель на коротком ответе\n     * не восстановила intent/action,\n     * берём их из pending.\n     */\n\n    if (\n      intent === 'UNKNOWN' &&\n      pendingIntent\n    ) {\n      intent =\n        pendingIntent;\n    }\n\n\n    if (\n      action === 'NONE' &&\n      pendingAction\n    ) {\n      action =\n        pendingAction;\n    }\n\n\n    /*\n     * Новые данные имеют приоритет.\n     * Старые подставляем только если\n     * соответствующее поле сейчас пустое.\n     */\n\n    data.childName =\n      data.childName ??\n      pendingData.childName ??\n      null;\n\n\n    data.childAge =\n      data.childAge ??\n      pendingData.childAge ??\n      null;\n\n\n    data.direction =\n      data.direction ??\n      pendingData.direction ??\n      null;\n\n\n    data.group =\n      data.group ??\n      pendingData.group ??\n      null;\n\n\n    data.comment =\n      data.comment ??\n      pendingData.comment ??\n      null;\n  }\n}\n\n\n/*\n * ============================================================\n * 3. Восстанавливаем ребёнка из context\n * ============================================================\n *\n * Только если в context ровно один ребёнок.\n */\n\nif (\n  !data.childName &&\n  Array.isArray(input.context?.children) &&\n  input.context.children.length === 1\n) {\n\n  const child =\n    input.context.children[0];\n\n  data.childName =\n    child.name ??\n    child.firstName ??\n    child.fullName ??\n    null;\n\n\n  /*\n   * Возраст используем только если он реально есть.\n   */\n  if (\n    data.childAge === null ||\n    data.childAge === undefined\n  ) {\n\n    data.childAge =\n      child.age ??\n      null;\n  }\n}\n\n\n/*\n * ============================================================\n * 4. Нормализация строк\n * ============================================================\n */\n\nfunction normalizeString(value) {\n\n  if (\n    value === null ||\n    value === undefined\n  ) {\n    return null;\n  }\n\n  if (typeof value !== 'string') {\n    return value;\n  }\n\n  const trimmed =\n    value.trim();\n\n  return trimmed\n    ? trimmed\n    : null;\n}\n\n\ndata.childName =\n  normalizeString(data.childName);\n\ndata.direction =\n  normalizeString(data.direction);\n\ndata.group =\n  normalizeString(data.group);\n\ndata.comment =\n  normalizeString(data.comment);\n\n\n/*\n * ============================================================\n * 5. Возраст\n * ============================================================\n */\n\nif (\n  data.childAge !== null &&\n  data.childAge !== undefined\n) {\n\n  const age =\n    Number(data.childAge);\n\n\n  if (\n    Number.isFinite(age) &&\n    age >= 0 &&\n    age <= 100\n  ) {\n\n    data.childAge =\n      age;\n\n  } else {\n\n    /*\n     * Некорректный возраст не используем.\n     * Но заявку не ломаем:\n     * возраст не является обязательным полем.\n     */\n    data.childAge =\n      null;\n  }\n}\n\n\n/*\n * ============================================================\n * 6. Жёсткое соответствие intent ↔ action\n * ============================================================\n */\n\nconst mappings = {\n\n  APPLICATION_CREATE:\n    'CREATE_APPLICATION',\n\n  APPLICATION_ADD_DIRECTION:\n    'ADD_DIRECTION'\n};\n\n\nif (mappings[intent]) {\n\n  action =\n    mappings[intent];\n}\n\n\n/*\n * Если action известен,\n * восстанавливаем intent.\n */\n\nif (\n  action === 'CREATE_APPLICATION'\n) {\n\n  intent =\n    'APPLICATION_CREATE';\n}\n\n\nif (\n  action === 'ADD_DIRECTION'\n) {\n\n  intent =\n    'APPLICATION_ADD_DIRECTION';\n}\n\n\n/*\n * ============================================================\n * 7. UNKNOWN\n * ============================================================\n */\n\nif (\n  intent === 'UNKNOWN' ||\n  action === 'NONE'\n) {\n\n  return {\n    json: {\n      ...input,\n\n      intent:\n        'UNKNOWN',\n\n      action:\n        'NONE',\n\n      data,\n\n      response:\n        response ||\n        'Не удалось определить запрос на запись.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'UNKNOWN',\n\n      _service: {\n        ...(input._service ?? {}),\n\n        agent:\n          'APPLICATION'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 8. Допустимые APPLICATION actions\n * ============================================================\n */\n\nconst allowedActions = [\n  'CREATE_APPLICATION',\n  'ADD_DIRECTION'\n];\n\n\nif (\n  !allowedActions.includes(action)\n) {\n\n  return {\n    json: {\n      ...input,\n\n      intent:\n        'UNKNOWN',\n\n      action:\n        'NONE',\n\n      data,\n\n      response:\n        'Не удалось корректно определить тип заявки.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'FAILED',\n\n      _service: {\n        ...(input._service ?? {}),\n\n        agent:\n          'APPLICATION',\n\n        error:\n          `APPLICATION Agent: неизвестный action \"${action}\"`\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 9. Обязательное поле: имя ребёнка\n * ============================================================\n */\n\nif (!data.childName) {\n\n  return {\n    json: {\n      ...input,\n\n      intent,\n\n      action,\n\n      data,\n\n      response:\n        'Уточните, пожалуйста, имя ребёнка.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      _service: {\n        ...(input._service ?? {}),\n\n        agent:\n          'APPLICATION'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 10. Обязательное поле: направление\n * ============================================================\n */\n\nif (!data.direction) {\n\n  return {\n    json: {\n      ...input,\n\n      intent,\n\n      action,\n\n      data,\n\n      response:\n        `Уточните, пожалуйста, направление, на которое хотите записать ребёнка ${data.childName}.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      _service: {\n        ...(input._service ?? {}),\n\n        agent:\n          'APPLICATION'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 11. ADD_DIRECTION\n * ============================================================\n *\n * Здесь пока НЕ проверяем PostgreSQL.\n *\n * Проверку:\n *\n * - существует ли ребёнок;\n * - связан ли он с текущим клиентом;\n * - нет ли уже такого направления;\n *\n * сделаем позже в DB-ветке.\n */\n\nif (\n  action === 'ADD_DIRECTION'\n) {\n\n  status =\n    'READY';\n\n  response =\n    '';\n}\n\n\n/*\n * ============================================================\n * 12. CREATE_APPLICATION\n * ============================================================\n */\n\nif (\n  action === 'CREATE_APPLICATION'\n) {\n\n  status =\n    'READY';\n\n  response =\n    '';\n}\n\n\n/*\n * ============================================================\n * 13. Финальный результат\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...input,\n\n    intent,\n    action,\n\n    data,\n\n    response,\n\n    requires_confirmation:\n      requiresConfirmation,\n\n    confirmation_type:\n      confirmationType,\n\n    status,\n\n    _service: {\n      ...(input._service ?? {}),\n\n      agent:\n        'APPLICATION'\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        304
+      ],
+      "id": "90c45fb5-6e4e-4618-a4b1-1433f5f76194",
+      "name": "Enforce Application Rules"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst errors = [];\n\n\n/*\n * ============================================================\n * Допустимые значения\n * ============================================================\n */\n\nconst allowedIntents = [\n  'APPLICATION_CREATE',\n  'APPLICATION_ADD_DIRECTION',\n  'UNKNOWN'\n];\n\nconst allowedActions = [\n  'CREATE_APPLICATION',\n  'ADD_DIRECTION',\n  'NONE'\n];\n\nconst allowedStatuses = [\n  'READY',\n  'NEED_CLARIFICATION',\n  'UNKNOWN',\n  'FAILED'\n];\n\n\n/*\n * ============================================================\n * 1. intent\n * ============================================================\n */\n\nif (!allowedIntents.includes(input.intent)) {\n  errors.push(\n    `INVALID_INTENT:${input.intent}`\n  );\n}\n\n\n/*\n * ============================================================\n * 2. action\n * ============================================================\n */\n\nif (!allowedActions.includes(input.action)) {\n  errors.push(\n    `INVALID_ACTION:${input.action}`\n  );\n}\n\n\n/*\n * ============================================================\n * 3. status\n * ============================================================\n */\n\nif (!allowedStatuses.includes(input.status)) {\n  errors.push(\n    `INVALID_STATUS:${input.status}`\n  );\n}\n\n\n/*\n * ============================================================\n * 4. data\n * ============================================================\n */\n\nif (\n  !input.data ||\n  typeof input.data !== 'object' ||\n  Array.isArray(input.data)\n) {\n\n  errors.push(\n    'INVALID_DATA_OBJECT'\n  );\n\n} else {\n\n  const {\n    childName,\n    childAge,\n    direction,\n    group,\n    comment\n  } = input.data;\n\n\n  if (\n    childName !== null &&\n    childName !== undefined &&\n    typeof childName !== 'string'\n  ) {\n    errors.push(\n      'INVALID_CHILD_NAME'\n    );\n  }\n\n\n  if (\n    childAge !== null &&\n    childAge !== undefined\n  ) {\n\n    const age =\n      Number(childAge);\n\n    if (\n      !Number.isFinite(age) ||\n      age < 0 ||\n      age > 100\n    ) {\n      errors.push(\n        'INVALID_CHILD_AGE'\n      );\n    }\n  }\n\n\n  if (\n    direction !== null &&\n    direction !== undefined &&\n    typeof direction !== 'string'\n  ) {\n    errors.push(\n      'INVALID_DIRECTION'\n    );\n  }\n\n\n  if (\n    group !== null &&\n    group !== undefined &&\n    typeof group !== 'string'\n  ) {\n    errors.push(\n      'INVALID_GROUP'\n    );\n  }\n\n\n  if (\n    comment !== null &&\n    comment !== undefined &&\n    typeof comment !== 'string'\n  ) {\n    errors.push(\n      'INVALID_COMMENT'\n    );\n  }\n}\n\n\n/*\n * ============================================================\n * 5. intent ↔ action\n * ============================================================\n */\n\nif (\n  input.intent === 'APPLICATION_CREATE' &&\n  input.action !== 'CREATE_APPLICATION'\n) {\n  errors.push(\n    'INTENT_ACTION_MISMATCH:APPLICATION_CREATE'\n  );\n}\n\n\nif (\n  input.intent === 'APPLICATION_ADD_DIRECTION' &&\n  input.action !== 'ADD_DIRECTION'\n) {\n  errors.push(\n    'INTENT_ACTION_MISMATCH:APPLICATION_ADD_DIRECTION'\n  );\n}\n\n\nif (\n  input.intent === 'UNKNOWN' &&\n  input.action !== 'NONE'\n) {\n  errors.push(\n    'UNKNOWN_INTENT_WITH_ACTION'\n  );\n}\n\n\n/*\n * ============================================================\n * 6. READY\n * ============================================================\n */\n\nif (\n  input.status === 'READY'\n) {\n\n  if (\n    input.intent === 'UNKNOWN'\n  ) {\n    errors.push(\n      'READY_WITH_UNKNOWN_INTENT'\n    );\n  }\n\n  if (\n    input.action === 'NONE'\n  ) {\n    errors.push(\n      'READY_WITH_NONE_ACTION'\n    );\n  }\n\n\n  if (\n    !input.data?.childName ||\n    typeof input.data.childName !== 'string' ||\n    !input.data.childName.trim()\n  ) {\n    errors.push(\n      'READY_MISSING_CHILD_NAME'\n    );\n  }\n\n\n  if (\n    !input.data?.direction ||\n    typeof input.data.direction !== 'string' ||\n    !input.data.direction.trim()\n  ) {\n    errors.push(\n      'READY_MISSING_DIRECTION'\n    );\n  }\n}\n\n\n/*\n * ============================================================\n * 7. NEED_CLARIFICATION\n * ============================================================\n */\n\nif (\n  input.status === 'NEED_CLARIFICATION'\n) {\n\n  if (\n    ![\n      'CREATE_APPLICATION',\n      'ADD_DIRECTION'\n    ].includes(input.action)\n  ) {\n    errors.push(\n      'CLARIFICATION_WITH_INVALID_ACTION'\n    );\n  }\n\n\n  if (\n    typeof input.response !== 'string' ||\n    !input.response.trim()\n  ) {\n    errors.push(\n      'CLARIFICATION_WITHOUT_RESPONSE'\n    );\n  }\n}\n\n\n/*\n * ============================================================\n * 8. UNKNOWN\n * ============================================================\n */\n\nif (\n  input.status === 'UNKNOWN'\n) {\n\n  if (\n    input.intent !== 'UNKNOWN'\n  ) {\n    errors.push(\n      'UNKNOWN_STATUS_WITH_NON_UNKNOWN_INTENT'\n    );\n  }\n\n  if (\n    input.action !== 'NONE'\n  ) {\n    errors.push(\n      'UNKNOWN_STATUS_WITH_ACTION'\n    );\n  }\n}\n\n\n/*\n * ============================================================\n * 9. Confirmation запрещён\n * ============================================================\n */\n\nif (\n  input.requires_confirmation === true\n) {\n  errors.push(\n    'APPLICATION_REQUIRES_CONFIRMATION_NOT_ALLOWED'\n  );\n}\n\n\nif (\n  input.confirmation_type !== null &&\n  input.confirmation_type !== undefined\n) {\n  errors.push(\n    'APPLICATION_CONFIRMATION_TYPE_NOT_ALLOWED'\n  );\n}\n\n\n/*\n * ============================================================\n * 10. Всё валидно\n * ============================================================\n */\n\nif (errors.length === 0) {\n\n  return {\n    json: {\n      ...input,\n\n      _validation: {\n        ...(input._validation ?? {}),\n        valid: true,\n        errors: []\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 11. Ошибка контракта\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...input,\n\n    intent:\n      'UNKNOWN',\n\n    action:\n      'NONE',\n\n    response:\n      'Не удалось корректно обработать заявку.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _service: {\n      ...(input._service ?? {}),\n\n      agent:\n        'APPLICATION',\n\n      error:\n        `APPLICATION validation failed: ${errors.join(', ')}`\n    },\n\n    _validation: {\n      valid: false,\n      errors\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        304
+      ],
+      "id": "9905e037-e43a-4a72-ae5d-e9f3eabfed71",
+      "name": "Validate Application Agent Output"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "READY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e510fe5c-1b11-448e-8343-991bd259b8ba"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "READY"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a870ae9c-2d46-4a4e-b2bb-5156930af168",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "NEED_CLARIFICATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "NEED_CLARIFICATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "73be5ee1-dd73-4d41-9759-3543d87fceb9",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "UNKNOWN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNKNOWN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "99adfb15-330d-42f9-9914-c0ade040a5e4",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "FAILED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "FAILED"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1232,
+        256
+      ],
+      "id": "7f28b8ea-0914-4d95-b197-7abab8eb5a28",
+      "name": "Application Status Router"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "CREATE_APPLICATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "2be74fcf-c5f0-4305-ac27-04521d468f8b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CREATE_APPLICATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "11a79bd3-661b-4c70-bef3-34305b4de0e4",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "ADD_DIRECTION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ADD_DIRECTION"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1440,
+        112
+      ],
+      "id": "8ed1b22a-65b6-4fb5-981a-1a136abde0d5",
+      "name": "Application Action Router"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst status =\n  input.status ?? null;\n\nconst action =\n  input.action ?? null;\n\nconst intent =\n  input.intent ?? null;\n\nlet reason =\n  'APPLICATION Agent: непредусмотренное состояние маршрутизации';\n\n\n/*\n * Неизвестный status\n */\nif (\n  status &&\n  ![\n    'READY',\n    'NEED_CLARIFICATION',\n    'UNKNOWN',\n    'FAILED'\n  ].includes(status)\n) {\n\n  reason =\n    `APPLICATION Agent: неизвестный status \"${status}\"`;\n}\n\n\n/*\n * READY, но action неизвестен\n */\nelse if (\n  status === 'READY' &&\n  ![\n    'CREATE_APPLICATION',\n    'ADD_DIRECTION'\n  ].includes(action)\n) {\n\n  reason =\n    `APPLICATION Agent: неизвестный action \"${action}\" при status READY`;\n}\n\n\n/*\n * status отсутствует\n */\nelse if (!status) {\n\n  reason =\n    'APPLICATION Agent: отсутствует status';\n}\n\n\n/*\n * Безопасный FAILED-результат\n */\nreturn {\n  json: {\n    ...input,\n\n    intent:\n      intent ?? 'UNKNOWN',\n\n    action:\n      action ?? 'NONE',\n\n    response:\n      'Не удалось корректно обработать заявку.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _service: {\n      ...(input._service ?? {}),\n\n      agent:\n        'APPLICATION',\n\n      error:\n        reason\n    },\n\n    _validation: {\n      ...(input._validation ?? {}),\n\n      valid:\n        false,\n\n      errors: [\n        ...(\n          Array.isArray(\n            input._validation?.errors\n          )\n            ? input._validation.errors\n            : []\n        ),\n\n        reason\n      ]\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        368
+      ],
+      "id": "a3749126-a7a2-41d4-98c0-f37f126c070d",
+      "name": "APPLICATION Fallback Handler"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: $json\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2272,
+        272
+      ],
+      "id": "af719982-fb59-4832-aa02-a57128300959",
+      "name": "APPLICATION Agent Output"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH matched_direction AS (\n    SELECT DISTINCT\n        d.direction_id,\n        d.name AS direction_name\n    FROM arso.directions d\n\n    LEFT JOIN arso.direction_synonyms ds\n        ON ds.direction_id = d.direction_id\n\n    WHERE d.active = TRUE\n      AND (\n          LOWER(d.name) = LOWER($4)\n          OR LOWER(ds.synonym) = LOWER($4)\n      )\n\n    LIMIT 1\n),\n\nmatched_group AS (\n    SELECT\n        g.group_id,\n        g.name AS group_name\n    FROM arso.class_groups g\n\n    JOIN matched_direction md\n        ON md.direction_id = g.direction_id\n\n    WHERE g.active = TRUE\n      AND $5 <> ''\n      AND LOWER(g.name) = LOWER($5)\n\n    LIMIT 1\n),\n\nvalid_target AS (\n    SELECT\n        md.direction_id,\n        md.direction_name,\n\n        CASE\n            WHEN $5 = '' THEN NULL\n            ELSE mg.group_id\n        END AS group_id,\n\n        CASE\n            WHEN $5 = '' THEN NULL\n            ELSE mg.group_name\n        END AS group_name\n\n    FROM matched_direction md\n\n    LEFT JOIN matched_group mg\n        ON TRUE\n\n    WHERE\n        $5 = ''\n        OR mg.group_id IS NOT NULL\n),\n\nupsert_client AS (\n    INSERT INTO arso.clients (\n        external_source,\n        external_user_id,\n        active\n    )\n\n    SELECT\n        $1,\n        $2,\n        TRUE\n\n    FROM valid_target\n\n    ON CONFLICT (\n        external_source,\n        external_user_id\n    )\n\n    DO UPDATE SET\n        active = TRUE,\n        updated_at = NOW()\n\n    RETURNING client_id\n),\n\nexisting_child AS (\n    SELECT\n        ch.child_id\n    FROM arso.children ch\n\n    WHERE ch.client_id = (\n        SELECT client_id\n        FROM upsert_client\n        LIMIT 1\n    )\n\n      AND LOWER(ch.first_name) = LOWER($3)\n      AND ch.active = TRUE\n\n    ORDER BY ch.child_id\n    LIMIT 1\n),\n\ninserted_child AS (\n    INSERT INTO arso.children (\n        client_id,\n        first_name,\n        active\n    )\n\n    SELECT\n        uc.client_id,\n        $3,\n        TRUE\n\n    FROM upsert_client uc\n\n    WHERE NOT EXISTS (\n        SELECT 1\n        FROM existing_child\n    )\n\n    RETURNING child_id\n),\n\nresolved_child AS (\n    SELECT child_id\n    FROM existing_child\n\n    UNION ALL\n\n    SELECT child_id\n    FROM inserted_child\n\n    LIMIT 1\n),\n\nactive_enrollment AS (\n    SELECT\n        cd.child_direction_id\n    FROM arso.child_directions cd\n\n    JOIN resolved_child rc\n        ON rc.child_id = cd.child_id\n\n    JOIN valid_target vt\n        ON vt.direction_id = cd.direction_id\n\n    WHERE cd.status = 'ACTIVE'\n\n    LIMIT 1\n),\n\nexisting_application AS (\n    SELECT\n        a.application_id,\n        a.client_id,\n        a.child_id,\n        a.child_name,\n        a.direction_id,\n        a.group_id,\n        a.status,\n        a.client_comment,\n        a.admin_comment,\n        a.created_at\n\n    FROM arso.applications a\n\n    JOIN resolved_child rc\n        ON rc.child_id = a.child_id\n\n    JOIN valid_target vt\n        ON vt.direction_id = a.direction_id\n\n    WHERE a.status IN (\n        'NEW',\n        'IN_REVIEW',\n        'APPROVED'\n    )\n\n    ORDER BY a.created_at DESC\n    LIMIT 1\n),\n\ninserted_application AS (\n    INSERT INTO arso.applications (\n        client_id,\n        child_id,\n        child_name,\n        direction_id,\n        group_id,\n        status,\n        client_comment,\n        source,\n        external_message_id\n    )\n\n    SELECT\n        uc.client_id,\n        rc.child_id,\n        $3,\n        vt.direction_id,\n        vt.group_id,\n        'NEW',\n        NULLIF($6, ''),\n        $1,\n        NULLIF($7, '')\n\n    FROM upsert_client uc\n\n    CROSS JOIN resolved_child rc\n    CROSS JOIN valid_target vt\n\n    WHERE NOT EXISTS (\n        SELECT 1\n        FROM active_enrollment\n    )\n\n      AND NOT EXISTS (\n        SELECT 1\n        FROM existing_application\n    )\n\n    RETURNING\n        application_id,\n        client_id,\n        child_id,\n        child_name,\n        direction_id,\n        group_id,\n        status,\n        client_comment,\n        admin_comment,\n        created_at\n),\n\nfinal_application AS (\n    SELECT\n        ea.*,\n        FALSE AS created\n    FROM existing_application ea\n\n    UNION ALL\n\n    SELECT\n        ia.*,\n        TRUE AS created\n    FROM inserted_application ia\n\n    LIMIT 1\n)\n\nSELECT\n\n    CASE\n\n        WHEN NOT EXISTS (\n            SELECT 1\n            FROM matched_direction\n        )\n        THEN 'DIRECTION_NOT_FOUND'\n\n        WHEN $5 <> ''\n         AND NOT EXISTS (\n            SELECT 1\n            FROM matched_group\n        )\n        THEN 'GROUP_NOT_FOUND'\n\n        WHEN EXISTS (\n            SELECT 1\n            FROM active_enrollment\n        )\n        THEN 'ALREADY_ENROLLED'\n\n        WHEN EXISTS (\n            SELECT 1\n            FROM existing_application\n        )\n        THEN 'EXISTING_APPLICATION'\n\n        WHEN EXISTS (\n            SELECT 1\n            FROM inserted_application\n        )\n        THEN 'CREATED'\n\n        ELSE 'FAILED'\n\n    END AS db_status,\n\n\n    (\n        SELECT direction_id\n        FROM matched_direction\n        LIMIT 1\n    ) AS direction_id,\n\n\n    (\n        SELECT direction_name\n        FROM matched_direction\n        LIMIT 1\n    ) AS direction_name,\n\n\n    (\n        SELECT group_id\n        FROM valid_target\n        LIMIT 1\n    ) AS group_id,\n\n\n    (\n        SELECT group_name\n        FROM valid_target\n        LIMIT 1\n    ) AS group_name,\n\n\n    (\n        SELECT jsonb_build_object(\n\n            'application_id',\n                fa.application_id,\n\n            'client_id',\n                fa.client_id,\n\n            'child_id',\n                fa.child_id,\n\n            'child_name',\n                fa.child_name,\n\n            'direction_id',\n                fa.direction_id,\n\n            'group_id',\n                fa.group_id,\n\n            'status',\n                fa.status,\n\n            'client_comment',\n                fa.client_comment,\n\n            'admin_comment',\n                fa.admin_comment,\n\n            'created_at',\n                fa.created_at,\n\n            'created',\n                fa.created\n        )\n\n        FROM final_application fa\n\n    ) AS application;",
+        "options": {
+          "queryReplacement": "={{ [   $json.meta?.source ?? 'TELEGRAM',    $json.meta?.externalUserId ?? '',    $json.data?.childName ?? '',    $json.data?.direction ?? '',    $json.data?.group ?? '',    $json.data?.comment ?? '',    $json.meta?.externalMessageId ?? '' ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "96721362-3716-43b2-ae05-403ad155c9f2",
+      "name": "Postgres — Create Application"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const db = $json;\n\n/*\n * Исходный результат APPLICATION Agent\n */\nconst base =\n  $('Validate Application Agent Output').first().json;\n\nconst dbStatus =\n  db.db_status ?? 'FAILED';\n\nconst application =\n  db.application &&\n  typeof db.application === 'object'\n    ? db.application\n    : null;\n\nconst directionName =\n  db.direction_name ??\n  base.data?.direction ??\n  null;\n\nconst groupName =\n  db.group_name ??\n  base.data?.group ??\n  null;\n\nconst childName =\n  application?.child_name ??\n  base.data?.childName ??\n  null;\n\n\n/*\n * ============================================================\n * CREATED\n * ============================================================\n */\n\nif (dbStatus === 'CREATED') {\n\n  const applicationId =\n    application?.application_id ?? null;\n\n  const lines = [];\n\n  lines.push(\n    'Заявка успешно создана.'\n  );\n\n  if (applicationId !== null) {\n    lines.push(\n      `Номер заявки: ${applicationId}.`\n    );\n  }\n\n  if (childName) {\n    lines.push(\n      `Ребёнок: ${childName}.`\n    );\n  }\n\n  if (directionName) {\n    lines.push(\n      `Направление: ${directionName}.`\n    );\n  }\n\n  if (groupName) {\n    lines.push(\n      `Группа: ${groupName}.`\n    );\n  }\n\n  lines.push(\n    'Заявка передана администратору на обработку.'\n  );\n\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_CREATE',\n\n      action:\n        'CREATE_APPLICATION',\n\n      response:\n        lines.join('\\n'),\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationCreated:\n          true,\n\n        applicationId,\n\n        childId:\n          application?.child_id ?? null,\n\n        clientId:\n          application?.client_id ?? null,\n\n        directionId:\n          application?.direction_id ??\n          db.direction_id ??\n          null,\n\n        directionName,\n\n        groupId:\n          application?.group_id ??\n          db.group_id ??\n          null,\n\n        groupName,\n\n        applicationStatus:\n          application?.status ?? 'NEW'\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        tables: [\n          'clients',\n          'children',\n          'directions',\n          'class_groups',\n          'child_directions',\n          'applications'\n        ],\n\n        dbStatus:\n          'CREATED'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * EXISTING_APPLICATION\n * ============================================================\n */\n\nif (dbStatus === 'EXISTING_APPLICATION') {\n\n  const applicationId =\n    application?.application_id ?? null;\n\n  let response =\n    `Для ребёнка ${childName ?? ''} ` +\n    `по направлению «${directionName ?? base.data?.direction ?? ''}» ` +\n    `уже есть активная заявка.`;\n\n  if (applicationId !== null) {\n    response +=\n      ` Номер заявки: ${applicationId}.`;\n  }\n\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_CREATE',\n\n      action:\n        'CREATE_APPLICATION',\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationCreated:\n          false,\n\n        applicationAlreadyExists:\n          true,\n\n        applicationId,\n\n        applicationStatus:\n          application?.status ?? null,\n\n        directionName,\n\n        groupName\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus:\n          'EXISTING_APPLICATION'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * ALREADY_ENROLLED\n * ============================================================\n */\n\nif (dbStatus === 'ALREADY_ENROLLED') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_CREATE',\n\n      action:\n        'CREATE_APPLICATION',\n\n      response:\n        `Ребёнок ${base.data?.childName ?? ''} уже зачислен ` +\n        `на направление «${directionName ?? base.data?.direction ?? ''}». ` +\n        `Новая заявка не создана.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationCreated:\n          false,\n\n        alreadyEnrolled:\n          true,\n\n        directionName\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus:\n          'ALREADY_ENROLLED'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * DIRECTION_NOT_FOUND\n * ============================================================\n */\n\nif (dbStatus === 'DIRECTION_NOT_FOUND') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_CREATE',\n\n      action:\n        'CREATE_APPLICATION',\n\n      /*\n       * Направление не сбрасываем полностью:\n       * пользователь увидит, что именно не найдено.\n       * Но при следующем уточнении новое значение\n       * сможет его заменить.\n       */\n      response:\n        `Не удалось найти направление «${base.data?.direction ?? ''}». ` +\n        `Уточните, пожалуйста, направление, на которое хотите записать ребёнка.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      data: {\n        ...(base.data ?? {}),\n\n        direction:\n          null\n      },\n\n      _service: {\n        ...(base._service ?? {}),\n        agent:\n          'APPLICATION'\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus:\n          'DIRECTION_NOT_FOUND'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * GROUP_NOT_FOUND\n * ============================================================\n */\n\nif (dbStatus === 'GROUP_NOT_FOUND') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_CREATE',\n\n      action:\n        'CREATE_APPLICATION',\n\n      response:\n        `Не удалось найти группу «${base.data?.group ?? ''}» ` +\n        `для направления «${directionName ?? base.data?.direction ?? ''}». ` +\n        `Уточните, пожалуйста, группу или оставьте её без указания.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      data: {\n        ...(base.data ?? {}),\n\n        group:\n          null\n      },\n\n      _service: {\n        ...(base._service ?? {}),\n        agent:\n          'APPLICATION'\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus:\n          'GROUP_NOT_FOUND'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * FAILED / неизвестный db_status\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...base,\n\n    intent:\n      'APPLICATION_CREATE',\n\n    action:\n      'CREATE_APPLICATION',\n\n    response:\n      'Не удалось создать заявку. Попробуйте ещё раз или обратитесь к администратору.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _service: {\n      ...(base._service ?? {}),\n\n      agent:\n        'APPLICATION',\n\n      error:\n        `Create Application DB failed: ${dbStatus}`\n    },\n\n    _dataSource: {\n      type:\n        'POSTGRESQL',\n\n      schema:\n        'arso',\n\n      dbStatus\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        0
+      ],
+      "id": "2aabe132-2c89-4e04-a322-7ba70cda0b7f",
+      "name": "Build Create Application Response PG"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH matched_direction AS (\n    SELECT DISTINCT\n        d.direction_id,\n        d.name AS direction_name\n    FROM arso.directions d\n\n    LEFT JOIN arso.direction_synonyms ds\n        ON ds.direction_id = d.direction_id\n\n    WHERE d.active = TRUE\n      AND (\n          LOWER(d.name) = LOWER($4)\n          OR LOWER(ds.synonym) = LOWER($4)\n      )\n\n    LIMIT 1\n),\n\nmatched_client AS (\n    SELECT\n        c.client_id\n    FROM arso.clients c\n\n    WHERE c.active = TRUE\n      AND UPPER(c.external_source) = UPPER($1)\n      AND c.external_user_id = $2\n\n    LIMIT 1\n),\n\nmatched_child AS (\n    SELECT\n        ch.child_id,\n        ch.first_name\n    FROM arso.children ch\n\n    JOIN matched_client mc\n        ON mc.client_id = ch.client_id\n\n    WHERE ch.active = TRUE\n      AND LOWER(ch.first_name) = LOWER($3)\n\n    ORDER BY ch.child_id\n    LIMIT 1\n),\n\nmatched_group AS (\n    SELECT\n        g.group_id,\n        g.name AS group_name\n    FROM arso.class_groups g\n\n    JOIN matched_direction md\n        ON md.direction_id = g.direction_id\n\n    WHERE g.active = TRUE\n      AND $5 <> ''\n      AND LOWER(g.name) = LOWER($5)\n\n    LIMIT 1\n),\n\nvalid_target AS (\n    SELECT\n        md.direction_id,\n        md.direction_name,\n\n        CASE\n            WHEN $5 = '' THEN NULL\n            ELSE mg.group_id\n        END AS group_id,\n\n        CASE\n            WHEN $5 = '' THEN NULL\n            ELSE mg.group_name\n        END AS group_name\n\n    FROM matched_direction md\n\n    LEFT JOIN matched_group mg\n        ON TRUE\n\n    WHERE\n        $5 = ''\n        OR mg.group_id IS NOT NULL\n),\n\nexisting_enrollment AS (\n    SELECT\n        cd.child_direction_id\n    FROM arso.child_directions cd\n\n    JOIN matched_child ch\n        ON ch.child_id = cd.child_id\n\n    JOIN valid_target vt\n        ON vt.direction_id = cd.direction_id\n\n    WHERE cd.status = 'ACTIVE'\n\n    LIMIT 1\n),\n\nexisting_application AS (\n    SELECT\n        a.application_id,\n        a.client_id,\n        a.child_id,\n        a.child_name,\n        a.direction_id,\n        a.group_id,\n        a.status,\n        a.client_comment,\n        a.admin_comment,\n        a.created_at\n\n    FROM arso.applications a\n\n    JOIN matched_child ch\n        ON ch.child_id = a.child_id\n\n    JOIN valid_target vt\n        ON vt.direction_id = a.direction_id\n\n    WHERE a.status IN (\n        'NEW',\n        'IN_REVIEW',\n        'APPROVED'\n    )\n\n    ORDER BY a.created_at DESC\n    LIMIT 1\n),\n\ninserted_application AS (\n    INSERT INTO arso.applications (\n        client_id,\n        child_id,\n        child_name,\n        direction_id,\n        group_id,\n        status,\n        client_comment,\n        source,\n        external_message_id\n    )\n\n    SELECT\n        mc.client_id,\n        ch.child_id,\n        ch.first_name,\n        vt.direction_id,\n        vt.group_id,\n        'NEW',\n        NULLIF($6, ''),\n        $1,\n        NULLIF($7, '')\n\n    FROM matched_client mc\n    CROSS JOIN matched_child ch\n    CROSS JOIN valid_target vt\n\n    WHERE NOT EXISTS (\n        SELECT 1\n        FROM existing_enrollment\n    )\n\n      AND NOT EXISTS (\n        SELECT 1\n        FROM existing_application\n    )\n\n    RETURNING\n        application_id,\n        client_id,\n        child_id,\n        child_name,\n        direction_id,\n        group_id,\n        status,\n        client_comment,\n        admin_comment,\n        created_at\n),\n\nfinal_application AS (\n    SELECT\n        ea.*,\n        FALSE AS created\n    FROM existing_application ea\n\n    UNION ALL\n\n    SELECT\n        ia.*,\n        TRUE AS created\n    FROM inserted_application ia\n\n    LIMIT 1\n)\n\nSELECT\n\n    CASE\n\n        WHEN NOT EXISTS (\n            SELECT 1\n            FROM matched_client\n        )\n        THEN 'CLIENT_NOT_FOUND'\n\n        WHEN NOT EXISTS (\n            SELECT 1\n            FROM matched_child\n        )\n        THEN 'CHILD_NOT_FOUND'\n\n        WHEN NOT EXISTS (\n            SELECT 1\n            FROM matched_direction\n        )\n        THEN 'DIRECTION_NOT_FOUND'\n\n        WHEN $5 <> ''\n         AND NOT EXISTS (\n            SELECT 1\n            FROM matched_group\n        )\n        THEN 'GROUP_NOT_FOUND'\n\n        WHEN EXISTS (\n            SELECT 1\n            FROM existing_enrollment\n        )\n        THEN 'ALREADY_ENROLLED'\n\n        WHEN EXISTS (\n            SELECT 1\n            FROM existing_application\n        )\n        THEN 'EXISTING_APPLICATION'\n\n        WHEN EXISTS (\n            SELECT 1\n            FROM inserted_application\n        )\n        THEN 'CREATED'\n\n        ELSE 'FAILED'\n\n    END AS db_status,\n\n\n    (\n        SELECT child_id\n        FROM matched_child\n        LIMIT 1\n    ) AS child_id,\n\n\n    (\n        SELECT first_name\n        FROM matched_child\n        LIMIT 1\n    ) AS child_name,\n\n\n    (\n        SELECT direction_id\n        FROM matched_direction\n        LIMIT 1\n    ) AS direction_id,\n\n\n    (\n        SELECT direction_name\n        FROM matched_direction\n        LIMIT 1\n    ) AS direction_name,\n\n\n    (\n        SELECT group_id\n        FROM valid_target\n        LIMIT 1\n    ) AS group_id,\n\n\n    (\n        SELECT group_name\n        FROM valid_target\n        LIMIT 1\n    ) AS group_name,\n\n\n    (\n        SELECT jsonb_build_object(\n\n            'application_id',\n                fa.application_id,\n\n            'client_id',\n                fa.client_id,\n\n            'child_id',\n                fa.child_id,\n\n            'child_name',\n                fa.child_name,\n\n            'direction_id',\n                fa.direction_id,\n\n            'group_id',\n                fa.group_id,\n\n            'status',\n                fa.status,\n\n            'client_comment',\n                fa.client_comment,\n\n            'admin_comment',\n                fa.admin_comment,\n\n            'created_at',\n                fa.created_at,\n\n            'created',\n                fa.created\n        )\n\n        FROM final_application fa\n\n    ) AS application;",
+        "options": {
+          "queryReplacement": "={{ [   $json.meta?.source ?? 'TELEGRAM',    $json.meta?.externalUserId ?? '',    $json.data?.childName ?? '',    $json.data?.direction ?? '',    $json.data?.group ?? '',    $json.data?.comment ?? '',    $json.meta?.externalMessageId ?? '' ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1680,
+        160
+      ],
+      "id": "b1f605ae-ddc6-4047-9826-5513bd2a3c30",
+      "name": "Postgres — Add Direction"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const db = $json;\n\nconst base =\n  $('Validate Application Agent Output').first().json;\n\nconst dbStatus =\n  db.db_status ?? 'FAILED';\n\nconst application =\n  db.application &&\n  typeof db.application === 'object'\n    ? db.application\n    : null;\n\nconst childName =\n  db.child_name ??\n  base.data?.childName ??\n  null;\n\nconst directionName =\n  db.direction_name ??\n  base.data?.direction ??\n  null;\n\nconst groupName =\n  db.group_name ??\n  base.data?.group ??\n  null;\n\n\n/*\n * ============================================================\n * CREATED\n * ============================================================\n */\n\nif (dbStatus === 'CREATED') {\n\n  const applicationId =\n    application?.application_id ?? null;\n\n  const lines = [\n    'Заявка на новое направление успешно создана.'\n  ];\n\n  if (applicationId !== null) {\n    lines.push(\n      `Номер заявки: ${applicationId}.`\n    );\n  }\n\n  if (childName) {\n    lines.push(\n      `Ребёнок: ${childName}.`\n    );\n  }\n\n  if (directionName) {\n    lines.push(\n      `Новое направление: ${directionName}.`\n    );\n  }\n\n  if (groupName) {\n    lines.push(\n      `Группа: ${groupName}.`\n    );\n  }\n\n  lines.push(\n    'Заявка передана администратору. ' +\n    'Направление будет добавлено ребёнку после подтверждения.'\n  );\n\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_ADD_DIRECTION',\n\n      action:\n        'ADD_DIRECTION',\n\n      response:\n        lines.join('\\n'),\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationCreated:\n          true,\n\n        applicationId,\n\n        childId:\n          application?.child_id ??\n          db.child_id ??\n          null,\n\n        childName,\n\n        directionId:\n          application?.direction_id ??\n          db.direction_id ??\n          null,\n\n        directionName,\n\n        groupId:\n          application?.group_id ??\n          db.group_id ??\n          null,\n\n        groupName,\n\n        applicationStatus:\n          application?.status ?? 'NEW'\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        tables: [\n          'clients',\n          'children',\n          'directions',\n          'class_groups',\n          'child_directions',\n          'applications'\n        ],\n\n        dbStatus:\n          'CREATED'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * EXISTING_APPLICATION\n * ============================================================\n */\n\nif (dbStatus === 'EXISTING_APPLICATION') {\n\n  const applicationId =\n    application?.application_id ?? null;\n\n  let response =\n    `Для ребёнка ${childName ?? ''} по направлению ` +\n    `«${directionName ?? ''}» уже есть активная заявка.`;\n\n  if (applicationId !== null) {\n    response +=\n      ` Номер заявки: ${applicationId}.`;\n  }\n\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_ADD_DIRECTION',\n\n      action:\n        'ADD_DIRECTION',\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationCreated:\n          false,\n\n        applicationAlreadyExists:\n          true,\n\n        applicationId,\n\n        childName,\n\n        directionName,\n\n        groupName,\n\n        applicationStatus:\n          application?.status ?? null\n      },\n\n      _dataSource: {\n        type: 'POSTGRESQL',\n        schema: 'arso',\n        dbStatus\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * ALREADY_ENROLLED\n * ============================================================\n */\n\nif (dbStatus === 'ALREADY_ENROLLED') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_ADD_DIRECTION',\n\n      action:\n        'ADD_DIRECTION',\n\n      response:\n        `Ребёнок ${childName ?? ''} уже посещает направление ` +\n        `«${directionName ?? base.data?.direction ?? ''}». ` +\n        `Новая заявка не создана.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationCreated:\n          false,\n\n        alreadyEnrolled:\n          true,\n\n        childName,\n\n        directionName\n      },\n\n      _dataSource: {\n        type: 'POSTGRESQL',\n        schema: 'arso',\n        dbStatus\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * CHILD_NOT_FOUND\n * ============================================================\n */\n\nif (dbStatus === 'CHILD_NOT_FOUND') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_ADD_DIRECTION',\n\n      action:\n        'ADD_DIRECTION',\n\n      response:\n        `Не удалось найти ребёнка «${base.data?.childName ?? ''}» ` +\n        `в вашем профиле. Уточните, пожалуйста, имя ребёнка.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      data: {\n        ...(base.data ?? {}),\n\n        childName:\n          null\n      },\n\n      _dataSource: {\n        type: 'POSTGRESQL',\n        schema: 'arso',\n        dbStatus\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * CLIENT_NOT_FOUND\n * ============================================================\n */\n\nif (dbStatus === 'CLIENT_NOT_FOUND') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_ADD_DIRECTION',\n\n      action:\n        'ADD_DIRECTION',\n\n      response:\n        'Ваш профиль клиента пока не найден. ' +\n        'Для первого направления создайте обычную заявку на запись ребёнка.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationCreated:\n          false,\n\n        clientFound:\n          false\n      },\n\n      _dataSource: {\n        type: 'POSTGRESQL',\n        schema: 'arso',\n        dbStatus\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * DIRECTION_NOT_FOUND\n * ============================================================\n */\n\nif (dbStatus === 'DIRECTION_NOT_FOUND') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_ADD_DIRECTION',\n\n      action:\n        'ADD_DIRECTION',\n\n      response:\n        `Не удалось найти направление «${base.data?.direction ?? ''}». ` +\n        `Уточните, пожалуйста, направление.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      data: {\n        ...(base.data ?? {}),\n\n        direction:\n          null\n      },\n\n      _dataSource: {\n        type: 'POSTGRESQL',\n        schema: 'arso',\n        dbStatus\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * GROUP_NOT_FOUND\n * ============================================================\n */\n\nif (dbStatus === 'GROUP_NOT_FOUND') {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'APPLICATION_ADD_DIRECTION',\n\n      action:\n        'ADD_DIRECTION',\n\n      response:\n        `Не удалось найти группу «${base.data?.group ?? ''}» ` +\n        `для направления «${directionName ?? base.data?.direction ?? ''}». ` +\n        `Уточните группу или не указывайте её.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      data: {\n        ...(base.data ?? {}),\n\n        group:\n          null\n      },\n\n      _dataSource: {\n        type: 'POSTGRESQL',\n        schema: 'arso',\n        dbStatus\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * FAILED\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...base,\n\n    intent:\n      'APPLICATION_ADD_DIRECTION',\n\n    action:\n      'ADD_DIRECTION',\n\n    response:\n      'Не удалось создать заявку на добавление направления. ' +\n      'Попробуйте ещё раз или обратитесь к администратору.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _service: {\n      ...(base._service ?? {}),\n\n      agent:\n        'APPLICATION',\n\n      error:\n        `Add Direction DB failed: ${dbStatus}`\n    },\n\n    _dataSource: {\n      type:\n        'POSTGRESQL',\n\n      schema:\n        'arso',\n\n      dbStatus\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        160
+      ],
+      "id": "2279f2ad-98aa-4ba7-83bb-60e3eced0d30",
+      "name": "Build Add Direction Response PG"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "APPLICATION Agent Input": {
+      "main": [
+        [
+          {
+            "node": "Prepare Application Agent Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Application Agent Request": {
+      "main": [
+        [
+          {
+            "node": "Cloud.ru — Application Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cloud.ru — Application Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Application Agent Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Application Agent Response": {
+      "main": [
+        [
+          {
+            "node": "Enforce Application Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enforce Application Rules": {
+      "main": [
+        [
+          {
+            "node": "Validate Application Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Application Agent Output": {
+      "main": [
+        [
+          {
+            "node": "Application Status Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Application Status Router": {
+      "main": [
+        [
+          {
+            "node": "Application Action Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "APPLICATION Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "APPLICATION Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "APPLICATION Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "APPLICATION Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Application Action Router": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Create Application",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres — Add Direction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "APPLICATION Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "APPLICATION Fallback Handler": {
+      "main": [
+        [
+          {
+            "node": "APPLICATION Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Create Application": {
+      "main": [
+        [
+          {
+            "node": "Build Create Application Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Create Application Response PG": {
+      "main": [
+        [
+          {
+            "node": "APPLICATION Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Add Direction": {
+      "main": [
+        [
+          {
+            "node": "Build Add Direction Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Add Direction Response PG": {
+      "main": [
+        [
+          {
+            "node": "APPLICATION Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
