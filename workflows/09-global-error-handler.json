@@ -1,0 +1,101 @@
+{
+  "name": "ARSO — Global Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b5e89f91-b77b-4ab2-a6a0-3e4570e43b00",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json;\n\nreturn {\n  json: {\n    ...data,\n\n    _config: {\n      adminTelegramChatId: \"REPLACE_WITH_ADMIN_TELEGRAM_ID\"\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4b1f070b-8316-4dd3-a5d1-ef334a11d64d",
+      "name": "Global Error Config"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const data = $json ?? {};\n\nconst workflow =\n  data.workflow ?? {};\n\nconst execution =\n  data.execution ?? null;\n\nconst trigger =\n  data.trigger ?? null;\n\n\n// --------------------------------------------\n// Определяем источник ошибки\n// --------------------------------------------\n\nconst error =\n  execution?.error ??\n  trigger?.error ??\n  {};\n\nconst cause =\n  error?.cause ?? {};\n\n\n// --------------------------------------------\n// Текст ошибки\n// --------------------------------------------\n\nconst errorMessage =\n  error?.message ??\n  cause?.message ??\n  'Неизвестная ошибка';\n\n\n// --------------------------------------------\n// Stack trace\n// --------------------------------------------\n\nconst stack =\n  error?.stack ??\n  cause?.stack ??\n  '';\n\n\n// --------------------------------------------\n// Нода\n// --------------------------------------------\n\nconst nodeName =\n  execution?.lastNodeExecuted ??\n  error?.node?.name ??\n  'не определена';\n\n\n// --------------------------------------------\n// Execution\n// --------------------------------------------\n\nconst executionId =\n  execution?.id ??\n  null;\n\nconst executionUrl =\n  execution?.url ??\n  null;\n\nconst executionMode =\n  execution?.mode ??\n  trigger?.mode ??\n  'unknown';\n\n\n// --------------------------------------------\n// Тип ошибки\n// --------------------------------------------\n\nconst errorType =\n  trigger?.error\n    ? 'TRIGGER_ERROR'\n    : 'EXECUTION_ERROR';\n\n\n// --------------------------------------------\n// Ограничиваем stack,\n// чтобы не превысить размер Telegram-сообщения\n// --------------------------------------------\n\nconst shortStack =\n  String(stack).slice(0, 1200);\n\n\n// --------------------------------------------\n// Сообщение\n// --------------------------------------------\n\nlet adminMessage =\n`КРИТИЧЕСКАЯ ОШИБКА ARSO\n\nТип: ${errorType}\n\nWorkflow:\n${workflow.name ?? 'неизвестно'}\n\nWorkflow ID:\n${workflow.id ?? 'неизвестно'}\n\nExecution ID:\n${executionId ?? 'недоступен'}\n\nMode:\n${executionMode}\n\nПоследняя нода:\n${nodeName}\n\nОшибка:\n${errorMessage}`;\n\nif (executionUrl) {\n\n  adminMessage +=\n`\\n\\nExecution:\n${executionUrl}`;\n}\n\nif (shortStack) {\n\n  adminMessage +=\n`\\n\\nStack:\n${shortStack}`;\n}\n\n\n// Финальная защита от слишком большого сообщения\nadminMessage =\n  adminMessage.slice(0, 3800);\n\n\nreturn {\n  json: {\n    adminTelegramChatId:\n      data._config?.adminTelegramChatId,\n\n    adminMessage,\n\n    _globalError: {\n      type: errorType,\n\n      workflowId:\n        workflow.id ?? null,\n\n      workflowName:\n        workflow.name ?? null,\n\n      executionId,\n\n      executionUrl,\n\n      nodeName,\n\n      errorMessage\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "f8644f74-e45d-4288-929f-f0b30ca4f73f",
+      "name": "Build Global Error Message"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.adminTelegramChatId }}",
+        "text": "={{ $json.adminMessage }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "adf7c7a4-2c11-4a64-95f7-8b863489ca18",
+      "name": "Telegram — Notify Admin Global Error"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Global Error Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Global Error Config": {
+      "main": [
+        [
+          {
+            "node": "Build Global Error Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Global Error Message": {
+      "main": [
+        [
+          {
+            "node": "Telegram — Notify Admin Global Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
