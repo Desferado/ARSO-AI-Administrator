@@ -1,0 +1,183 @@
+{
+  "name": "ARSO — Lesson Lifecycle",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        16
+      ],
+      "id": "514c5a16-c3ca-42c9-a8f0-0537e1f830d7",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH completed_lessons AS (\n\n    UPDATE arso.lessons l\n\n    SET\n        status = 'COMPLETED',\n        updated_at = NOW()\n\n    WHERE l.status = 'SCHEDULED'\n\n      AND (\n\n            -- Занятие было в предыдущий день\n            l.lesson_date <\n            (timezone('Europe/Moscow', NOW()))::date\n\n            OR\n\n            -- Занятие сегодня,\n            -- но время его окончания уже прошло\n            (\n                l.lesson_date =\n                (timezone('Europe/Moscow', NOW()))::date\n\n                AND\n\n                l.end_time <=\n                (timezone('Europe/Moscow', NOW()))::time\n            )\n          )\n\n    RETURNING\n        l.lesson_id,\n        l.direction_id,\n        l.group_id,\n        l.schedule_id,\n        l.lesson_date,\n        l.start_time,\n        l.end_time,\n        l.status,\n        l.updated_at\n),\n\ncompleted_with_names AS (\n\n    SELECT\n        cl.lesson_id,\n\n        cl.direction_id,\n        d.name AS direction_name,\n\n        cl.group_id,\n        g.name AS group_name,\n\n        cl.schedule_id,\n\n        cl.lesson_date,\n        cl.start_time,\n        cl.end_time,\n\n        cl.status,\n        cl.updated_at\n\n    FROM completed_lessons cl\n\n    LEFT JOIN arso.directions d\n        ON d.direction_id = cl.direction_id\n\n    LEFT JOIN arso.class_groups g\n        ON g.group_id = cl.group_id\n)\n\nSELECT\n\n    'OK' AS db_status,\n\n    COUNT(*)::int AS completed_count,\n\n    COALESCE(\n        jsonb_agg(\n            jsonb_build_object(\n\n                'lessonId',\n                lesson_id,\n\n                'directionId',\n                direction_id,\n\n                'directionName',\n                direction_name,\n\n                'groupId',\n                group_id,\n\n                'groupName',\n                group_name,\n\n                'scheduleId',\n                schedule_id,\n\n                'lessonDate',\n                lesson_date,\n\n                'startTime',\n                start_time,\n\n                'endTime',\n                end_time,\n\n                'lessonStatus',\n                status,\n\n                'updatedAt',\n                updated_at\n\n            )\n\n            ORDER BY\n                lesson_date,\n                start_time,\n                lesson_id\n        )\n        FILTER (\n            WHERE lesson_id IS NOT NULL\n        ),\n\n        '[]'::jsonb\n    ) AS completed_lessons\n\nFROM completed_with_names;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        448,
+        16
+      ],
+      "id": "b972e6be-7443-42d1-9fc4-a9c8a626a119",
+      "name": "Postgres — Complete Finished Lessons"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH date_range AS (\n\n    SELECT\n        generate_series(\n            (timezone('Europe/Moscow', NOW()))::date,\n            (timezone('Europe/Moscow', NOW()))::date + 14,\n            interval '1 day'\n        )::date AS lesson_date\n),\n\nschedule_dates AS (\n\n    SELECT\n        gs.schedule_id,\n        gs.group_id,\n        g.direction_id,\n\n        gs.weekday,\n        gs.start_time,\n        gs.end_time,\n\n        gs.valid_from,\n        gs.valid_to,\n\n        dr.lesson_date\n\n    FROM arso.group_schedules gs\n\n    JOIN arso.class_groups g\n        ON g.group_id = gs.group_id\n\n    CROSS JOIN date_range dr\n\n    WHERE gs.active = true\n\n      AND (\n            gs.valid_from IS NULL\n            OR dr.lesson_date >= gs.valid_from\n          )\n\n      AND (\n            gs.valid_to IS NULL\n            OR dr.lesson_date <= gs.valid_to\n          )\n\n      AND UPPER(gs.weekday) =\n          CASE EXTRACT(ISODOW FROM dr.lesson_date)\n\n              WHEN 1 THEN 'MONDAY'\n              WHEN 2 THEN 'TUESDAY'\n              WHEN 3 THEN 'WEDNESDAY'\n              WHEN 4 THEN 'THURSDAY'\n              WHEN 5 THEN 'FRIDAY'\n              WHEN 6 THEN 'SATURDAY'\n              WHEN 7 THEN 'SUNDAY'\n\n          END\n),\n\nmissing_lessons AS (\n\n    SELECT\n        sd.*\n\n    FROM schedule_dates sd\n\n    WHERE NOT EXISTS (\n\n        SELECT 1\n\n        FROM arso.lessons l\n\n        WHERE l.schedule_id = sd.schedule_id\n          AND l.lesson_date = sd.lesson_date\n    )\n),\n\ninserted_lessons AS (\n\n    INSERT INTO arso.lessons (\n        direction_id,\n        group_id,\n        schedule_id,\n        lesson_date,\n        start_time,\n        end_time,\n        status,\n        comment,\n        created_by\n    )\n\n    SELECT\n        ml.direction_id,\n        ml.group_id,\n        ml.schedule_id,\n        ml.lesson_date,\n        ml.start_time,\n        ml.end_time,\n\n        'SCHEDULED',\n\n        'Автоматически создано из расписания',\n\n        'SYSTEM_LIFECYCLE'\n\n    FROM missing_lessons ml\n\n    -- Дополнительная защита:\n    -- если второй процесс успел создать урок\n    -- между NOT EXISTS и INSERT,\n    -- уникальный индекс не даст создать дубль.\n    ON CONFLICT DO NOTHING\n\n    RETURNING\n        lesson_id,\n        direction_id,\n        group_id,\n        schedule_id,\n        lesson_date,\n        start_time,\n        end_time,\n        status,\n        created_at\n),\n\ninserted_with_names AS (\n\n    SELECT\n        il.lesson_id,\n\n        il.direction_id,\n        d.name AS direction_name,\n\n        il.group_id,\n        g.name AS group_name,\n\n        il.schedule_id,\n\n        il.lesson_date,\n        il.start_time,\n        il.end_time,\n\n        il.status,\n        il.created_at\n\n    FROM inserted_lessons il\n\n    LEFT JOIN arso.directions d\n        ON d.direction_id = il.direction_id\n\n    LEFT JOIN arso.class_groups g\n        ON g.group_id = il.group_id\n)\n\nSELECT\n    'OK' AS db_status,\n\n    COUNT(*)::int AS generated_count,\n\n    COALESCE(\n        jsonb_agg(\n            jsonb_build_object(\n\n                'lessonId',\n                lesson_id,\n\n                'directionId',\n                direction_id,\n\n                'directionName',\n                direction_name,\n\n                'groupId',\n                group_id,\n\n                'groupName',\n                group_name,\n\n                'scheduleId',\n                schedule_id,\n\n                'lessonDate',\n                lesson_date,\n\n                'startTime',\n                start_time,\n\n                'endTime',\n                end_time,\n\n                'lessonStatus',\n                status,\n\n                'createdAt',\n                created_at\n            )\n\n            ORDER BY\n                lesson_date,\n                start_time,\n                lesson_id\n        )\n        FILTER (\n            WHERE lesson_id IS NOT NULL\n        ),\n\n        '[]'::jsonb\n    ) AS generated_lessons\n\nFROM inserted_with_names;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        224,
+        16
+      ],
+      "id": "25e3d604-9c43-4084-9b5b-1aba85b102ed",
+      "name": "Postgres — Generate Upcoming Lessons"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const generated =\n  $('Postgres — Generate Upcoming Lessons').item.json ?? {};\n\nconst completed = $json ?? {};\n\nconst generatedCount =\n  Number(generated.generated_count ?? 0);\n\nconst completedCount =\n  Number(completed.completed_count ?? 0);\n\nconst generatedLessons =\n  Array.isArray(generated.generated_lessons)\n    ? generated.generated_lessons\n    : [];\n\nconst completedLessons =\n  Array.isArray(completed.completed_lessons)\n    ? completed.completed_lessons\n    : [];\n\nconst generationStatus =\n  generated.db_status ?? 'UNKNOWN';\n\nconst completionStatus =\n  completed.db_status ?? 'UNKNOWN';\n\nconst hasError =\n  generationStatus !== 'OK' ||\n  completionStatus !== 'OK';\n\nconst hasChanges =\n  generatedCount > 0 ||\n  completedCount > 0;\n\nreturn {\n  status: hasError ? 'FAILED' : 'OK',\n\n  generatedCount,\n  completedCount,\n\n  totalChanges:\n    generatedCount + completedCount,\n\n  hasChanges,\n\n  generatedLessons,\n  completedLessons,\n\n  generation: {\n    dbStatus: generationStatus\n  },\n\n  completion: {\n    dbStatus: completionStatus\n  },\n\n  executedAt: new Date().toISOString()\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        16
+      ],
+      "id": "d520db4e-2a57-4aad-9044-498f2c8c87dd",
+      "name": "Build Lesson Lifecycle Result"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8533725d-04a6-4468-b0d8-a2badf6cf48b",
+              "leftValue": "={{ $json.hasChanges }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        16
+      ],
+      "id": "596b574d-fc25-4948-bfb6-8aa0344f6bbb",
+      "name": "IF — Has Lifecycle Changes?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO arso.lesson_lifecycle_log (\n    executed_at,\n    status,\n    generated_count,\n    completed_count,\n    total_changes,\n    generated_lessons,\n    completed_lessons,\n    source\n)\nVALUES (\n    NOW(),\n    $1,\n    $2,\n    $3,\n    $4,\n    $5::jsonb,\n    $6::jsonb,\n    'ARSO_LESSON_LIFECYCLE'\n)\nRETURNING\n    log_id,\n    executed_at,\n    status,\n    generated_count,\n    completed_count,\n    total_changes,\n    generated_lessons,\n    completed_lessons,\n    source;",
+        "options": {
+          "queryReplacement": "=={{ [  $json.status ?? 'OK',  Number($json.generatedCount ?? 0),  Number($json.completedCount ?? 0),  Number($json.totalChanges ?? 0),  JSON.stringify($json.generatedLessons ?? []),  JSON.stringify($json.completedLessons ?? [])] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1152,
+        0
+      ],
+      "id": "d1c52d55-caea-4b92-ba0d-a352cd1e858a",
+      "name": "Postgres — Log Lesson Lifecycle"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Generate Upcoming Lessons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Generate Upcoming Lessons": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Complete Finished Lessons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Complete Finished Lessons": {
+      "main": [
+        [
+          {
+            "node": "Build Lesson Lifecycle Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Lesson Lifecycle Result": {
+      "main": [
+        [
+          {
+            "node": "IF — Has Lifecycle Changes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Has Lifecycle Changes?": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Log Lesson Lifecycle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
