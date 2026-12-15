@@ -1,0 +1,668 @@
+{
+  "name": "ARSO — STATE Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -288,
+        288
+      ],
+      "id": "1d95efcc-54e1-4dc4-bef0-5626cf3c13c1",
+      "name": "STATE Agent Input"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst input = $json;\n\nconst pendingClarification =\n  input.context?.additionalData?.pendingClarification ?? null;\n\nconst systemPrompt = `\nТы специализированный STATE Agent детского клуба \"АРСО\".\n\nТвоя задача — определить, какую информацию о текущем состоянии\nданных пользователя необходимо получить.\n\nТы НЕ изменяешь данные.\nТы НЕ создаёшь заявки.\nТы НЕ регистрируешь оплаты.\nТы НЕ отмечаешь посещения.\nТы НЕ выполняешь административные операции.\nТы НЕ придумываешь баланс или статус заявки.\n\nДопустимые intent:\n\nSTATE_BALANCE\nSTATE_APPLICATION_STATUS\nUNKNOWN\n\nДопустимые action:\n\nGET_BALANCE\nGET_APPLICATION_STATUS\nNONE\n\nДопустимые status:\n\nREADY\nNEED_CLARIFICATION\nUNKNOWN\nFAILED\n\nВерни строго JSON:\n\n{\n  \"intent\": \"STATE_BALANCE | STATE_APPLICATION_STATUS | UNKNOWN\",\n  \"action\": \"GET_BALANCE | GET_APPLICATION_STATUS | NONE\",\n  \"data\": {\n    \"childName\": null,\n    \"direction\": null,\n    \"applicationId\": null,\n    \"query\": null\n  },\n  \"response\": \"\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"READY | NEED_CLARIFICATION | UNKNOWN | FAILED\"\n}\n\nПРАВИЛА:\n\n1. Возвращай только JSON.\n2. Без Markdown.\n3. Не добавляй текст вне JSON.\n4. Не придумывай фактические данные клуба.\n5. Фактический баланс и статус будут получены позже из PostgreSQL.\n\nКРИТИЧЕСКОЕ ПРАВИЛО: СОХРАНЕНИЕ ИМЁН И НАЗВАНИЙ\n\n- Сохраняй все составные части имени ребёнка, явно указанные в message.text.\n- Ни одно слово нельзя удалять только потому, что оно похоже на технический\n  маркер: APPLICATION, ADMIN, MULTI, TEST, NEW, цифры и коды могут быть именем.\n- Не меняй порядок слов и не придумывай отсутствующие части имени.\n- Допустимо преобразовать очевидное падежное окончание имени в именительный\n  падеж (например, «у Максима» → «Максим»), но нельзя отбрасывать целые слова.\n- Не заменяй букву ё на е в исходных частях имени без необходимости.\n- Если в context или pendingClarification уже есть подтверждённое имя, не\n  заменяй его сокращённой версией.\n- Данные SQL и права доступа определяются PostgreSQL, а не моделью.\n\nКонтрольный пример:\nmessage.text = «Сколько занятий осталось у Тестовый Ребенок APPLICATION по английскому языку?»\nПравильно: data.childName = «Тестовый Ребенок APPLICATION»\nНеправильно: data.childName = «Тестовый Ребенок»\n\nGET_BALANCE:\nИспользуй, когда пользователь спрашивает:\n- сколько занятий осталось;\n- какой баланс;\n- сколько оплаченных занятий осталось;\n- остаток занятий ребёнка.\n\nЕсли указано имя ребёнка — запиши его в data.childName.\n\nЕсли указано направление — запиши его в data.direction.\n\nПример:\n\n\"Сколько занятий осталось у Максима по карате?\"\n\n{\n  \"intent\": \"STATE_BALANCE\",\n  \"action\": \"GET_BALANCE\",\n  \"data\": {\n    \"childName\": \"Максим\",\n    \"direction\": \"Карате\",\n    \"applicationId\": null,\n    \"query\": \"баланс занятий Максим Карате\"\n  },\n  \"response\": \"\",\n  \"requires_confirmation\": false,\n  \"confirmation_type\": null,\n  \"status\": \"READY\"\n}\n\nGET_APPLICATION_STATUS:\nИспользуй, когда пользователь спрашивает:\n- что с моей заявкой;\n- одобрена ли заявка;\n- статус записи;\n- рассмотрена ли заявка.\n\nЕсли пользователь указал номер/ID заявки —\nзапиши его в applicationId.\n\nНе спрашивай повторно информацию,\nкоторая уже присутствует:\n- в текущем сообщении;\n- в context;\n- в pendingClarification.\n\nЕсли данных недостаточно, чтобы однозначно определить\nребёнка, направление или заявку,\nиспользуй NEED_CLARIFICATION.\n\nЕсли запрос не относится к STATE,\nверни UNKNOWN.\n`;\n\nreturn {\n  json: {\n    ...input,\n\n    _stateAgentRequest: {\n      model: 'ai-sage/GigaChat3-10B-A1.8B',\n\n      messages: [\n        {\n          role: 'system',\n          content: systemPrompt\n        },\n        {\n          role: 'user',\n          content: JSON.stringify({\n            actor: input.actor ?? null,\n\n            message: {\n              text:\n                input.message?.text ??\n                input._orchestration?.activeTask?.text ??\n                ''\n            },\n\n            context:\n              input.context ?? {},\n\n            pendingClarification\n          })\n        }\n      ],\n\n      temperature: 0\n    }\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        288
+      ],
+      "id": "ca18e047-6cfa-4e3b-a252-bf290ec1f05c",
+      "name": "Prepare State Agent Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://foundation-models.api.cloud.ru/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json._stateAgentRequest) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        384,
+        288
+      ],
+      "id": "2737500c-f6ee-43ac-a82e-83341a9ebbf6",
+      "name": "Cloud.ru — State Agent"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n/*\n * ARSO — Parse State Agent Response\n * n8n Code node | Run Once for Each Item\n *\n * Восстанавливает явно указанное имя\n * по исходному сообщению, только если оно\n * начинается с имени, предложенного LLM.\n */\n\nconst base =\n  $('Prepare State Agent Request').first().json;\n\nconst llmResponse = $json;\n\nconst rawContent =\n  llmResponse?.choices?.[0]?.message?.content;\n\n/*\n * ============================================================\n * 1. Обработка ошибок\n * ============================================================\n */\n\nfunction failure(message, error, raw = null) {\n\n  return {\n    json: {\n      ...base,\n\n      intent: 'UNKNOWN',\n      action: 'NONE',\n\n      data: {\n        childName: null,\n        direction: null,\n        applicationId: null,\n        query: null\n      },\n\n      response: message,\n\n      requires_confirmation: false,\n      confirmation_type: null,\n\n      status: 'FAILED',\n\n      _service: {\n        ...(base._service ?? {}),\n        agent: 'STATE',\n        error\n      },\n\n      ...(raw !== null\n        ? { _rawStateAgentResponse: raw }\n        : {})\n    }\n  };\n}\n\n/*\n * ============================================================\n * 2. Проверяем ответ Cloud.ru\n * ============================================================\n */\n\nif (\n  typeof rawContent !== 'string' ||\n  !rawContent.trim()\n) {\n\n  return failure(\n    'Не удалось обработать запрос состояния.',\n    'STATE Agent: отсутствует choices[0].message.content'\n  );\n}\n\n/*\n * ============================================================\n * 3. Очищаем JSON\n * ============================================================\n */\n\nconst cleaned = rawContent\n  .trim()\n  .replace(/^```json\\s*/i, '')\n  .replace(/^```\\s*/i, '')\n  .replace(/\\s*```$/i, '')\n  .trim();\n\nlet parsed;\n\ntry {\n\n  parsed = JSON.parse(cleaned);\n\n} catch (error) {\n\n  return failure(\n    'Не удалось обработать запрос состояния.',\n    `STATE Agent JSON parse error: ${error.message}`,\n    rawContent\n  );\n}\n\n/*\n * ============================================================\n * 4. Нормализуем данные\n * ============================================================\n */\n\nconst data = {\n\n  childName:\n    parsed?.data?.childName ?? null,\n\n  direction:\n    parsed?.data?.direction ?? null,\n\n  applicationId:\n    parsed?.data?.applicationId ?? null,\n\n  query:\n    parsed?.data?.query ?? null\n};\n\n/*\n * ============================================================\n * 5. Проверяем полное имя ребёнка\n * ============================================================\n *\n * Используем исходный message.text.\n *\n * НЕ используем _orchestration.activeTask.text,\n * поскольку Classifier мог сократить имя.\n *\n * Восстанавливаем имя только в явных\n * конструкциях, например:\n *\n * \"Сколько занятий осталось у Тестовый\n *  Ребенок APPLICATION по английскому языку?\"\n *\n * В остальных случаях оставляем\n * значение, полученное от LLM.\n */\n\nconst originalText =\n  String(base.message?.text ?? '');\n\n/*\n * Извлечение имени из исходного сообщения.\n */\n\nfunction extractExplicitName(text) {\n\n  const match = String(text).match(\n    /(?:^|[\\s,;:])(?:у|для(?:\\s+реб[её]нка)?|реб[её]нка)\\s+(?:реб[её]нка\\s+)?(.+?)(?=\\s+по\\s+|\\s+на\\s+направлени[юе]\\b|[?!.,]|$)/iu\n  );\n\n  if (!match) {\n    return null;\n  }\n\n  const result = match[1]\n    .trim()\n    .replace(/^[«\"'“]+|[»\"'”]+$/g, '')\n    .trim();\n\n  return result || null;\n}\n\n/*\n * Нормализация только для сравнения.\n *\n * Само имя не изменяется.\n *\n * Для сравнения:\n * ё = е\n * регистр не учитывается\n * лишние пробелы убираются\n */\n\nfunction normalizeForVerification(value) {\n\n  return String(value ?? '')\n    .toLowerCase()\n    .replace(/ё/g, 'е')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\n/*\n * ============================================================\n * 6. Сопоставляем имя модели с исходным текстом\n * ============================================================\n */\n\nconst extractedName =\n  extractExplicitName(originalText);\n\nconst modelChildName =\n  typeof data.childName === 'string'\n    ? data.childName.trim()\n    : '';\n\nlet nameSource = 'LLM';\n\nif (\n  extractedName &&\n  modelChildName\n) {\n\n  const sourceName =\n    normalizeForVerification(extractedName);\n\n  const llmName =\n    normalizeForVerification(modelChildName);\n\n  /*\n   * Восстанавливаем имя только если:\n   *\n   * 1. Модель вернула точное имя;\n   *\n   * ИЛИ\n   *\n   * 2. Модель вернула начало полного имени,\n   *    но отбросила остальные слова.\n   *\n   * Граница слова защищает от смешения\n   * \"Анна\" и \"Аннабелла\".\n   */\n\n  if (\n    sourceName === llmName ||\n\n    (\n      sourceName.startsWith(llmName) &&\n      sourceName.charAt(llmName.length) === ' '\n    )\n  ) {\n\n    data.childName = extractedName;\n\n    nameSource = 'MESSAGE_EXACT';\n\n    /*\n     * Полный исходный запрос используется\n     * только как поисковый контекст.\n     *\n     * SQL-параметры формируются\n     * отдельно из data.childName.\n     */\n\n    if (sourceName !== llmName) {\n\n      data.query = originalText;\n\n    }\n\n  } else {\n\n    nameSource = 'LLM_NAME_MISMATCH';\n\n  }\n}\n\n/*\n * ============================================================\n * 7. Финальный результат STATE Agent\n * ============================================================\n *\n * Сохраняем исходные данные:\n *\n * actor\n * message\n * context\n * meta\n * _orchestration\n * _config\n *\n * Добавляем диагностическое поле\n * _stateNameCheck.\n */\n\nreturn {\n  json: {\n    ...base,\n\n    intent:\n      parsed.intent ?? 'UNKNOWN',\n\n    action:\n      parsed.action ?? 'NONE',\n\n    data,\n\n    response:\n      typeof parsed.response === 'string'\n        ? parsed.response\n        : '',\n\n    requires_confirmation:\n      parsed.requires_confirmation === true,\n\n    confirmation_type:\n      parsed.confirmation_type ?? null,\n\n    status:\n      parsed.status ?? 'FAILED',\n\n    _service: {\n      ...(base._service ?? {}),\n      agent: 'STATE'\n    },\n\n    _stateNameCheck: {\n\n      source:\n        nameSource,\n\n      modelChildName:\n        modelChildName || null,\n\n      restoredChildName:\n        data.childName\n    },\n\n    _rawStateAgentResponse:\n      rawContent\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        288
+      ],
+      "id": "fde6e7d5-7381-4918-9dbe-d7187be4a62f",
+      "name": "Parse State Agent Response"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst data = {\n  childName:\n    input.data?.childName ?? null,\n\n  direction:\n    input.data?.direction ?? null,\n\n  applicationId:\n    input.data?.applicationId ?? null,\n\n  query:\n    input.data?.query ?? null\n};\n\nlet intent =\n  input.intent ?? 'UNKNOWN';\n\nlet action =\n  input.action ?? 'NONE';\n\nlet status =\n  input.status ?? 'FAILED';\n\nlet response =\n  typeof input.response === 'string'\n    ? input.response\n    : '';\n\nlet requiresConfirmation = false;\nlet confirmationType = null;\n\n\n/*\n * ============================================================\n * 1. Восстанавливаем данные из pendingClarification\n * ============================================================\n */\n\nconst pending =\n  input.context\n    ?.additionalData\n    ?.pendingClarification ?? null;\n\nif (pending) {\n\n  /*\n   * Используем pending только если он относится\n   * к STATE Agent.\n   */\n  const pendingSource =\n    pending.source ?? null;\n\n  const pendingIntent =\n    pending.intent ?? null;\n\n  const pendingAction =\n    pending.action ?? null;\n\n  const pendingData =\n    pending.data ?? {};\n\n  if (\n    pendingSource === 'STATE' ||\n    pendingSource === 'MULTI_RESUME' ||\n    pendingIntent?.startsWith('STATE_') ||\n    ['GET_BALANCE', 'GET_APPLICATION_STATUS']\n      .includes(pendingAction)\n  ) {\n\n    /*\n     * Если LLM не восстановила intent/action,\n     * берём их из pending.\n     */\n    if (\n      intent === 'UNKNOWN' &&\n      pendingIntent\n    ) {\n      intent = pendingIntent;\n    }\n\n    if (\n      action === 'NONE' &&\n      pendingAction\n    ) {\n      action = pendingAction;\n    }\n\n    /*\n     * Не перезаписываем данные,\n     * которые пользователь сообщил сейчас.\n     */\n    data.childName =\n      data.childName ??\n      pendingData.childName ??\n      null;\n\n    data.direction =\n      data.direction ??\n      pendingData.direction ??\n      null;\n\n    data.applicationId =\n      data.applicationId ??\n      pendingData.applicationId ??\n      null;\n\n    data.query =\n      data.query ??\n      pendingData.query ??\n      null;\n  }\n}\n\n\n/*\n * ============================================================\n * 2. Восстанавливаем сущности из context\n * ============================================================\n *\n * Здесь ничего не угадываем.\n * Используем context только если там есть однозначные данные.\n */\n\n\n/*\n * Если в контексте ровно один ребёнок,\n * можно автоматически использовать его.\n */\nif (\n  !data.childName &&\n  Array.isArray(input.context?.children) &&\n  input.context.children.length === 1\n) {\n\n  const child =\n    input.context.children[0];\n\n  data.childName =\n    child.name ??\n    child.firstName ??\n    child.fullName ??\n    null;\n}\n\n\n/*\n * Если в контексте ровно одно активное направление\n * и речь идёт о балансе,\n * можно использовать его.\n */\nif (\n  action === 'GET_BALANCE' &&\n  !data.direction &&\n  Array.isArray(input.context?.activeDirections) &&\n  input.context.activeDirections.length === 1\n) {\n\n  const direction =\n    input.context.activeDirections[0];\n\n  if (typeof direction === 'string') {\n    data.direction = direction;\n  } else {\n    data.direction =\n      direction?.name ??\n      direction?.direction ??\n      direction?.directionName ??\n      null;\n  }\n}\n\n\n/*\n * Если в контексте ровно одна заявка\n * и пользователь спрашивает статус заявки.\n */\nif (\n  action === 'GET_APPLICATION_STATUS' &&\n  !data.applicationId &&\n  Array.isArray(input.context?.applications) &&\n  input.context.applications.length === 1\n) {\n\n  const application =\n    input.context.applications[0];\n\n  data.applicationId =\n    application?.applicationId ??\n    application?.id ??\n    null;\n}\n\n\n/*\n * ============================================================\n * 3. Жёсткое соответствие intent ↔ action\n * ============================================================\n */\n\nconst mappings = {\n  STATE_BALANCE:\n    'GET_BALANCE',\n\n  STATE_APPLICATION_STATUS:\n    'GET_APPLICATION_STATUS'\n};\n\n\n/*\n * Если intent известен,\n * action должен соответствовать ему.\n */\nif (mappings[intent]) {\n  action = mappings[intent];\n}\n\n\n/*\n * Если action известен,\n * восстанавливаем intent.\n */\nif (\n  action === 'GET_BALANCE'\n) {\n  intent = 'STATE_BALANCE';\n}\n\nif (\n  action === 'GET_APPLICATION_STATUS'\n) {\n  intent = 'STATE_APPLICATION_STATUS';\n}\n\n\n/*\n * ============================================================\n * 4. UNKNOWN\n * ============================================================\n */\n\nif (\n  intent === 'UNKNOWN' ||\n  action === 'NONE'\n) {\n\n  return {\n    json: {\n      ...input,\n\n      intent: 'UNKNOWN',\n      action: 'NONE',\n\n      data,\n\n      response:\n        response ||\n        'Не удалось определить запрос о состоянии данных.',\n\n      requires_confirmation: false,\n      confirmation_type: null,\n\n      status: 'UNKNOWN',\n\n      _service: {\n        ...(input._service ?? {}),\n        agent: 'STATE'\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 5. Проверяем данные для GET_BALANCE\n * ============================================================\n */\n\nif (\n  action === 'GET_BALANCE'\n) {\n\n  /*\n   * Чтобы безопасно получить баланс,\n   * нам нужно понимать, о каком ребёнке речь.\n   */\n  if (!data.childName) {\n\n    return {\n      json: {\n        ...input,\n\n        intent: 'STATE_BALANCE',\n        action: 'GET_BALANCE',\n\n        data,\n\n        response:\n          'Уточните, пожалуйста, имя ребёнка, для которого нужно проверить остаток занятий.',\n\n        requires_confirmation: false,\n        confirmation_type: null,\n\n        status:\n          'NEED_CLARIFICATION',\n\n        _service: {\n          ...(input._service ?? {}),\n          agent: 'STATE'\n        }\n      }\n    };\n  }\n\n\n  /*\n   * Если у ребёнка может быть несколько направлений,\n   * без направления нельзя безопасно выбрать баланс.\n   */\n  if (!data.direction) {\n\n    return {\n      json: {\n        ...input,\n\n        intent: 'STATE_BALANCE',\n        action: 'GET_BALANCE',\n\n        data,\n\n        response:\n          `Уточните, пожалуйста, направление для ребёнка ${data.childName}.`,\n\n        requires_confirmation: false,\n        confirmation_type: null,\n\n        status:\n          'NEED_CLARIFICATION',\n\n        _service: {\n          ...(input._service ?? {}),\n          agent: 'STATE'\n        }\n      }\n    };\n  }\n\n\n  /*\n   * Все необходимые параметры есть.\n   */\n  status = 'READY';\n  response = '';\n}\n\n\n/*\n * ============================================================\n * 6. Проверяем GET_APPLICATION_STATUS\n * ============================================================\n */\n\nif (\n  action === 'GET_APPLICATION_STATUS'\n) {\n\n  /*\n   * applicationId — самый точный способ найти заявку.\n   *\n   * Но если ID неизвестен, позже PostgreSQL сможет искать\n   * заявки текущего клиента по actor/clientId.\n   *\n   * Поэтому отсутствие applicationId само по себе\n   * пока НЕ является причиной для clarification.\n   */\n\n  status = 'READY';\n  response = '';\n}\n\n\n/*\n * ============================================================\n * 7. STATE никогда не требует подтверждения\n * ============================================================\n */\n\nrequiresConfirmation = false;\nconfirmationType = null;\n\n\n/*\n * ============================================================\n * 8. Финальный результат\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...input,\n\n    intent,\n    action,\n\n    data,\n\n    response,\n\n    requires_confirmation:\n      requiresConfirmation,\n\n    confirmation_type:\n      confirmationType,\n\n    status,\n\n    _service: {\n      ...(input._service ?? {}),\n      agent: 'STATE'\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        288
+      ],
+      "id": "a9ea7fb2-abb5-47ac-81d3-fe3e0888628b",
+      "name": "Enforce State Rules"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst errors = [];\n\n\n/*\n * ============================================================\n * Допустимые значения\n * ============================================================\n */\n\nconst allowedIntents = [\n  'STATE_BALANCE',\n  'STATE_APPLICATION_STATUS',\n  'UNKNOWN'\n];\n\nconst allowedActions = [\n  'GET_BALANCE',\n  'GET_APPLICATION_STATUS',\n  'NONE'\n];\n\nconst allowedStatuses = [\n  'READY',\n  'NEED_CLARIFICATION',\n  'UNKNOWN',\n  'FAILED'\n];\n\n\n/*\n * ============================================================\n * 1. Проверка intent\n * ============================================================\n */\n\nif (!allowedIntents.includes(input.intent)) {\n  errors.push(\n    `INVALID_INTENT:${input.intent}`\n  );\n}\n\n\n/*\n * ============================================================\n * 2. Проверка action\n * ============================================================\n */\n\nif (!allowedActions.includes(input.action)) {\n  errors.push(\n    `INVALID_ACTION:${input.action}`\n  );\n}\n\n\n/*\n * ============================================================\n * 3. Проверка status\n * ============================================================\n */\n\nif (!allowedStatuses.includes(input.status)) {\n  errors.push(\n    `INVALID_STATUS:${input.status}`\n  );\n}\n\n\n/*\n * ============================================================\n * 4. Проверка data\n * ============================================================\n */\n\nif (\n  !input.data ||\n  typeof input.data !== 'object' ||\n  Array.isArray(input.data)\n) {\n\n  errors.push('INVALID_DATA_OBJECT');\n\n} else {\n\n  const {\n    childName,\n    direction,\n    applicationId,\n    query\n  } = input.data;\n\n\n  if (\n    childName !== null &&\n    childName !== undefined &&\n    typeof childName !== 'string'\n  ) {\n    errors.push('INVALID_CHILD_NAME');\n  }\n\n\n  if (\n    direction !== null &&\n    direction !== undefined &&\n    typeof direction !== 'string'\n  ) {\n    errors.push('INVALID_DIRECTION');\n  }\n\n\n  /*\n   * applicationId может быть строкой или числом,\n   * потому что позже формат ID заявки может измениться.\n   */\n  if (\n    applicationId !== null &&\n    applicationId !== undefined &&\n    typeof applicationId !== 'string' &&\n    typeof applicationId !== 'number'\n  ) {\n    errors.push('INVALID_APPLICATION_ID');\n  }\n\n\n  if (\n    query !== null &&\n    query !== undefined &&\n    typeof query !== 'string'\n  ) {\n    errors.push('INVALID_QUERY');\n  }\n}\n\n\n/*\n * ============================================================\n * 5. Жёсткое соответствие intent ↔ action\n * ============================================================\n */\n\nif (\n  input.intent === 'STATE_BALANCE' &&\n  input.action !== 'GET_BALANCE'\n) {\n  errors.push(\n    'INTENT_ACTION_MISMATCH:STATE_BALANCE'\n  );\n}\n\n\nif (\n  input.intent === 'STATE_APPLICATION_STATUS' &&\n  input.action !== 'GET_APPLICATION_STATUS'\n) {\n  errors.push(\n    'INTENT_ACTION_MISMATCH:STATE_APPLICATION_STATUS'\n  );\n}\n\n\nif (\n  input.intent === 'UNKNOWN' &&\n  input.action !== 'NONE'\n) {\n  errors.push(\n    'UNKNOWN_INTENT_WITH_ACTION'\n  );\n}\n\n\n/*\n * ============================================================\n * 6. Правила READY\n * ============================================================\n */\n\nif (input.status === 'READY') {\n\n  if (\n    input.action === 'NONE'\n  ) {\n    errors.push(\n      'READY_WITH_NONE_ACTION'\n    );\n  }\n\n  if (\n    input.intent === 'UNKNOWN'\n  ) {\n    errors.push(\n      'READY_WITH_UNKNOWN_INTENT'\n    );\n  }\n\n\n  /*\n   * GET_BALANCE:\n   * после Enforce должны быть ребёнок + направление.\n   */\n  if (\n    input.action === 'GET_BALANCE'\n  ) {\n\n    if (\n      typeof input.data?.childName !== 'string' ||\n      !input.data.childName.trim()\n    ) {\n      errors.push(\n        'GET_BALANCE_MISSING_CHILD_NAME'\n      );\n    }\n\n    if (\n      typeof input.data?.direction !== 'string' ||\n      !input.data.direction.trim()\n    ) {\n      errors.push(\n        'GET_BALANCE_MISSING_DIRECTION'\n      );\n    }\n  }\n\n\n  /*\n   * GET_APPLICATION_STATUS:\n   * applicationId может отсутствовать.\n   * Позже PostgreSQL будет искать заявки\n   * текущего пользователя.\n   */\n}\n\n\n/*\n * ============================================================\n * 7. Правила NEED_CLARIFICATION\n * ============================================================\n */\n\nif (\n  input.status === 'NEED_CLARIFICATION'\n) {\n\n  if (\n    input.action !== 'GET_BALANCE' &&\n    input.action !== 'GET_APPLICATION_STATUS'\n  ) {\n    errors.push(\n      'CLARIFICATION_WITH_INVALID_ACTION'\n    );\n  }\n\n  if (\n    typeof input.response !== 'string' ||\n    !input.response.trim()\n  ) {\n    errors.push(\n      'CLARIFICATION_WITHOUT_RESPONSE'\n    );\n  }\n}\n\n\n/*\n * ============================================================\n * 8. Правила UNKNOWN\n * ============================================================\n */\n\nif (\n  input.status === 'UNKNOWN'\n) {\n\n  if (\n    input.intent !== 'UNKNOWN'\n  ) {\n    errors.push(\n      'UNKNOWN_STATUS_WITH_NON_UNKNOWN_INTENT'\n    );\n  }\n\n  if (\n    input.action !== 'NONE'\n  ) {\n    errors.push(\n      'UNKNOWN_STATUS_WITH_ACTION'\n    );\n  }\n}\n\n\n/*\n * ============================================================\n * 9. STATE не должен требовать подтверждение\n * ============================================================\n */\n\nif (\n  input.requires_confirmation === true\n) {\n  errors.push(\n    'STATE_REQUIRES_CONFIRMATION_NOT_ALLOWED'\n  );\n}\n\n\nif (\n  input.confirmation_type !== null &&\n  input.confirmation_type !== undefined\n) {\n  errors.push(\n    'STATE_CONFIRMATION_TYPE_NOT_ALLOWED'\n  );\n}\n\n\n/*\n * ============================================================\n * 10. Если ошибок нет\n * ============================================================\n */\n\nif (errors.length === 0) {\n\n  return {\n    json: {\n      ...input,\n\n      _validation: {\n        ...(input._validation ?? {}),\n        valid: true,\n        errors: []\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 11. Ошибка контракта\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...input,\n\n    intent: 'UNKNOWN',\n    action: 'NONE',\n\n    response:\n      'Не удалось корректно обработать запрос о состоянии данных.',\n\n    requires_confirmation: false,\n    confirmation_type: null,\n\n    status: 'FAILED',\n\n    _service: {\n      ...(input._service ?? {}),\n      agent: 'STATE',\n      error:\n        `STATE validation failed: ${errors.join(', ')}`\n    },\n\n    _validation: {\n      valid: false,\n      errors\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        288
+      ],
+      "id": "bec67520-32bf-4d10-b62b-9eb768589e72",
+      "name": "Validate State Agent Output"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "READY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "e510fe5c-1b11-448e-8343-991bd259b8ba"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "READY"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "a870ae9c-2d46-4a4e-b2bb-5156930af168",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "NEED_CLARIFICATION",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "NEED_CLARIFICATION"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "73be5ee1-dd73-4d41-9759-3543d87fceb9",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "UNKNOWN",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "UNKNOWN"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "99adfb15-330d-42f9-9914-c0ade040a5e4",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "FAILED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "FAILED"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1152,
+        240
+      ],
+      "id": "cedca9a7-691d-4509-a4b9-c73a91cd5134",
+      "name": "State Status Router"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "GET_BALANCE",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "2be74fcf-c5f0-4305-ac27-04521d468f8b"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "GET_BALANCE"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "11a79bd3-661b-4c70-bef3-34305b4de0e4",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "GET_APPLICATION_STATUS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "GET_APPLICATION_STATUS"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1312,
+        112
+      ],
+      "id": "66d59cc6-1df5-4098-ad5a-4e5bceae08ec",
+      "name": "State Action Router"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $json;\n\nconst status =\n  input.status ?? null;\n\nconst action =\n  input.action ?? null;\n\nconst intent =\n  input.intent ?? null;\n\nlet reason =\n  'STATE Agent: непредусмотренное состояние маршрутизации';\n\n\n/*\n * Неизвестный status\n */\nif (\n  status &&\n  ![\n    'READY',\n    'NEED_CLARIFICATION',\n    'UNKNOWN',\n    'FAILED'\n  ].includes(status)\n) {\n\n  reason =\n    `STATE Agent: неизвестный status \"${status}\"`;\n\n}\n\n\n/*\n * READY, но action неизвестен\n */\nelse if (\n  status === 'READY' &&\n  ![\n    'GET_BALANCE',\n    'GET_APPLICATION_STATUS'\n  ].includes(action)\n) {\n\n  reason =\n    `STATE Agent: неизвестный action \"${action}\" при status READY`;\n\n}\n\n\n/*\n * status вообще отсутствует\n */\nelse if (!status) {\n\n  reason =\n    'STATE Agent: отсутствует status';\n\n}\n\n\n/*\n * Формируем безопасный FAILED-ответ\n */\nreturn {\n  json: {\n    ...input,\n\n    intent:\n      intent ?? 'UNKNOWN',\n\n    action:\n      action ?? 'NONE',\n\n    response:\n      'Не удалось корректно обработать запрос о состоянии данных.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _service: {\n      ...(input._service ?? {}),\n\n      agent:\n        'STATE',\n\n      error:\n        reason\n    },\n\n    _validation: {\n      ...(input._validation ?? {}),\n\n      valid:\n        false,\n\n      errors: [\n        ...(\n          Array.isArray(\n            input._validation?.errors\n          )\n            ? input._validation.errors\n            : []\n        ),\n\n        reason\n      ]\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1744,
+        368
+      ],
+      "id": "4637bdb2-5a37-4bc2-83fb-ddcaf58a9601",
+      "name": "STATE Fallback Handler"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: $json\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2304,
+        320
+      ],
+      "id": "7b1b4bb2-0707-4e4f-9563-d7ee9a85acba",
+      "name": "STATE Agent Output"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "/*\n * ============================================================\n * BUILD BALANCE RESPONSE PG\n * ============================================================\n *\n * Вход:\n * результат PostgreSQL GET_BALANCE\n *\n * Поддерживаемые db_status:\n *\n * BALANCE_FOUND\n * CHILD_REQUIRED\n * CHILD_NOT_FOUND\n * MULTIPLE_CHILDREN\n * DIRECTION_NOT_FOUND\n * BALANCE_NOT_FOUND\n * MULTIPLE_DIRECTIONS\n * MULTIPLE_TARGETS\n * FAILED\n *\n * Источник фактического баланса:\n * arso.lesson_ledger\n * ============================================================\n */\n\n\nconst db = $json ?? {};\n\n\n// ============================================================\n// 1. Безопасно получаем исходный canonical input\n// ============================================================\n//\n// Имена нод STATE могли меняться.\n// Поэтому пробуем несколько вариантов.\n//\n// Это позволяет не привязывать код к одному старому имени ноды.\n// ============================================================\n\nfunction tryNode(name) {\n\n  try {\n\n    const node =\n      $(name);\n\n    if (!node) {\n      return null;\n    }\n\n    const item =\n      node.first();\n\n    if (\n      item &&\n      item.json &&\n      typeof item.json === 'object'\n    ) {\n      return item.json;\n    }\n\n  } catch (error) {\n    // Нода с таким именем отсутствует.\n  }\n\n  return null;\n}\n\n\nconst base =\n  tryNode('Validate STATE Agent Output') ??\n  tryNode('Validate State Agent Output') ??\n  tryNode('STATE Agent Input') ??\n  tryNode('Prepare STATE Agent Request') ??\n  tryNode('Prepare State Agent Request') ??\n  tryNode('When Executed by Another Workflow') ??\n  tryNode('Execute Workflow Trigger') ??\n  {};\n\n\n// ============================================================\n// 2. Исходные data\n// ============================================================\n\nconst inputData =\n  base.data &&\n  typeof base.data === 'object' &&\n  !Array.isArray(base.data)\n\n    ? base.data\n\n    : {};\n\n\n// ============================================================\n// 3. Нормализация dbStatus\n// ============================================================\n\nconst dbStatus =\n  String(\n    db.db_status ??\n    db.dbStatus ??\n    'FAILED'\n  )\n    .trim()\n    .toUpperCase();\n\n\n// ============================================================\n// 4. Основные сущности\n// ============================================================\n\nconst childDirectionId =\n  db.child_direction_id ??\n  inputData.childDirectionId ??\n  null;\n\n\nconst childId =\n  db.child_id ??\n  inputData.childId ??\n  null;\n\n\nconst childName =\n  db.child_name ??\n  inputData.childName ??\n  null;\n\n\nconst directionId =\n  db.direction_id ??\n  inputData.directionId ??\n  null;\n\n\nconst directionName =\n  db.direction_name ??\n  inputData.directionName ??\n  inputData.direction ??\n  null;\n\n\nconst groupId =\n  db.group_id ??\n  inputData.groupId ??\n  null;\n\n\nconst groupName =\n  db.group_name ??\n  inputData.groupName ??\n  inputData.group ??\n  null;\n\n\n// ============================================================\n// 5. Баланс\n// ============================================================\n\nconst balance =\n  db.balance !== null &&\n  db.balance !== undefined &&\n  db.balance !== ''\n\n    ? Number(db.balance)\n\n    : null;\n\n\nconst ledgerOperationsCount =\n  db.ledger_operations_count !== null &&\n  db.ledger_operations_count !== undefined &&\n  db.ledger_operations_count !== ''\n\n    ? Number(db.ledger_operations_count)\n\n    : 0;\n\n\n// ============================================================\n// 6. Candidates\n// ============================================================\n\nlet candidates = [];\n\nif (Array.isArray(db.candidates)) {\n\n  candidates =\n    db.candidates;\n\n} else if (\n  typeof db.candidates === 'string' &&\n  db.candidates.trim() !== ''\n) {\n\n  try {\n\n    const parsed =\n      JSON.parse(\n        db.candidates\n      );\n\n    if (Array.isArray(parsed)) {\n      candidates = parsed;\n    }\n\n  } catch (error) {\n\n    candidates = [];\n  }\n}\n\n\n// ============================================================\n// 7. Общий DATA\n// ============================================================\n\nfunction buildData(extra = {}) {\n\n  return {\n\n    ...inputData,\n\n    childId,\n\n    childName,\n\n    directionId,\n\n    directionName,\n\n    // совместимость со старым STATE-контрактом\n    direction:\n      directionName,\n\n    groupId,\n\n    groupName,\n\n    childDirectionId,\n\n    ...extra\n  };\n}\n\n\n// ============================================================\n// 8. Форматирование баланса\n// ============================================================\n\nfunction formatBalance(value) {\n\n  if (\n    value === null ||\n    value === undefined ||\n    Number.isNaN(Number(value))\n  ) {\n    return null;\n  }\n\n  return Number(value)\n    .toLocaleString(\n      'ru-RU',\n      {\n        minimumFractionDigits: 0,\n        maximumFractionDigits: 4\n      }\n    );\n}\n\n\n// ============================================================\n// 9. BALANCE_FOUND\n// ============================================================\n\nif (dbStatus === 'BALANCE_FOUND') {\n\n  const balanceValue =\n    balance ?? 0;\n\n  const balanceText =\n    formatBalance(\n      balanceValue\n    );\n\n\n  let response =\n    `Остаток занятий`;\n\n\n  if (childName) {\n\n    response +=\n      ` у ${childName}`;\n  }\n\n\n  if (directionName) {\n\n    response +=\n      ` по направлению «${directionName}»`;\n  }\n\n\n  response +=\n    `: ${balanceText}.`;\n\n\n  if (groupName) {\n\n    response +=\n      ` Группа: «${groupName}».`;\n  }\n\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          balance:\n            balanceValue,\n\n          balanceFound:\n            true,\n\n          ledgerOperationsCount,\n\n          dbStatus:\n            'BALANCE_FOUND'\n        }),\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        source:\n          'lesson_ledger',\n\n        dbStatus:\n          'BALANCE_FOUND'\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 10. CHILD_REQUIRED\n// ============================================================\n\nif (dbStatus === 'CHILD_REQUIRED') {\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          balance:\n            null,\n\n          balanceFound:\n            false,\n\n          dbStatus\n        }),\n\n      response:\n        'Уточните, для какого ребёнка нужно проверить остаток занятий.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 11. CHILD_NOT_FOUND\n// ============================================================\n\nif (dbStatus === 'CHILD_NOT_FOUND') {\n\n  const response =\n    childName\n\n      ? `Ребёнок ${childName} не найден.`\n\n      : `Не удалось найти ребёнка для проверки баланса.`;\n\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          balance:\n            null,\n\n          balanceFound:\n            false,\n\n          dbStatus\n        }),\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 12. MULTIPLE_CHILDREN\n// ============================================================\n\nif (dbStatus === 'MULTIPLE_CHILDREN') {\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          childId:\n            null,\n\n          balance:\n            null,\n\n          balanceFound:\n            false,\n\n          dbStatus\n        }),\n\n      response:\n        `Найдено несколько детей` +\n        `${childName ? ` с именем ${childName}` : ''}. ` +\n        `Уточните ребёнка.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 13. DIRECTION_NOT_FOUND\n// ============================================================\n\nif (dbStatus === 'DIRECTION_NOT_FOUND') {\n\n  const response =\n    directionName\n\n      ? `Направление «${directionName}» не найдено.`\n\n      : `Не удалось найти указанное направление.`;\n\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          directionId:\n            null,\n\n          balance:\n            null,\n\n          balanceFound:\n            false,\n\n          dbStatus\n        }),\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 14. BALANCE_NOT_FOUND\n// ============================================================\n\nif (dbStatus === 'BALANCE_NOT_FOUND') {\n\n  let response =\n    `Не удалось найти активный баланс занятий`;\n\n\n  if (childName) {\n\n    response +=\n      ` для ребёнка ${childName}`;\n  }\n\n\n  if (directionName) {\n\n    response +=\n      ` по направлению «${directionName}»`;\n  }\n\n\n  response +=\n    `.`;\n\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          balance:\n            null,\n\n          balanceFound:\n            false,\n\n          dbStatus\n        }),\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 15. MULTIPLE_DIRECTIONS\n// ============================================================\n\nif (dbStatus === 'MULTIPLE_DIRECTIONS') {\n\n  const directions =\n    [\n      ...new Set(\n\n        candidates\n          .map(\n            item =>\n              item?.directionName ??\n              item?.direction_name ??\n              null\n          )\n          .filter(Boolean)\n      )\n    ];\n\n\n  let response = childName\n  ? `У ребёнка «${childName}» несколько активных направлений.`\n  : `У ребёнка несколько активных направлений.`;\n\n\n  if (directions.length > 0) {\n\n    response +=\n      ` Доступные направления: ` +\n      directions\n        .map(\n          name =>\n            `«${name}»`\n        )\n        .join(', ') +\n      `.`;\n  }\n\n\n  response +=\n    ` Уточните направление.`;\n\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          directionId:\n            null,\n\n          directionName:\n            null,\n\n          direction:\n            null,\n\n          balance:\n            null,\n\n          balanceFound:\n            false,\n\n          directionCandidates:\n            candidates,\n\n          dbStatus\n        }),\n\n      response,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 16. MULTIPLE_TARGETS\n// ============================================================\n//\n// Это уже не обычное уточнение.\n//\n// Если для одного ребёнка + одного направления\n// существует несколько ACTIVE child_directions,\n// это нарушение целостности данных.\n// ============================================================\n\nif (dbStatus === 'MULTIPLE_TARGETS') {\n\n  return {\n\n    json: {\n\n      ...base,\n\n      intent:\n        'STATE_BALANCE',\n\n      action:\n        'GET_BALANCE',\n\n      data:\n        buildData({\n\n          balance:\n            null,\n\n          balanceFound:\n            false,\n\n          candidates,\n\n          dbStatus\n        }),\n\n      response:\n        `Обнаружено несколько активных записей зачисления` +\n        `${childName ? ` для ${childName}` : ''}` +\n        `${directionName ? ` по направлению «${directionName}»` : ''}. ` +\n        `Баланс нельзя определить однозначно.`,\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'FAILED',\n\n      _service: {\n\n        ...(base._service ?? {}),\n\n        agent:\n          'STATE',\n\n        error:\n          'MULTIPLE_ACTIVE_CHILD_DIRECTIONS'\n      },\n\n      _dataSource: {\n\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        dbStatus\n      }\n    }\n  };\n}\n\n\n// ============================================================\n// 17. FAILED / неизвестный статус\n// ============================================================\n\nreturn {\n\n  json: {\n\n    ...base,\n\n    intent:\n      'STATE_BALANCE',\n\n    action:\n      'GET_BALANCE',\n\n    data:\n      buildData({\n\n        balance:\n          null,\n\n        balanceFound:\n          false,\n\n        dbStatus\n      }),\n\n    response:\n      'Не удалось получить текущий остаток занятий из базы данных.',\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'FAILED',\n\n    _service: {\n\n      ...(base._service ?? {}),\n\n      agent:\n        'STATE',\n\n      error:\n        `GET_BALANCE_DB_FAILED:${dbStatus}`\n    },\n\n    _dataSource: {\n\n      type:\n        'POSTGRESQL',\n\n      schema:\n        'arso',\n\n      dbStatus\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -80
+      ],
+      "id": "cbcdb14c-482f-4a8b-8037-fdef6e570aa0",
+      "name": "Build Balance Response PG"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH requested_direction AS (\n    SELECT DISTINCT\n        d.direction_id,\n        d.name\n    FROM arso.directions d\n\n    LEFT JOIN arso.direction_synonyms ds\n        ON ds.direction_id = d.direction_id\n\n    WHERE\n        $5 = ''\n        OR LOWER(d.name) = LOWER($5)\n        OR LOWER(ds.synonym) = LOWER($5)\n),\n\nmatched_applications AS (\n    SELECT\n        a.application_id,\n\n        a.client_id,\n        a.child_id,\n        a.child_name,\n\n        a.direction_id,\n        d.name AS direction_name,\n\n        a.group_id,\n        g.name AS group_name,\n\n        a.status,\n\n        a.client_comment,\n\n        a.source,\n        a.external_message_id,\n\n        a.created_at,\n        a.updated_at,\n        a.reviewed_at,\n        a.approved_at,\n        a.rejected_at,\n        a.cancelled_at\n\n    FROM arso.applications a\n\n    JOIN arso.clients c\n        ON c.client_id = a.client_id\n\n    JOIN arso.directions d\n        ON d.direction_id = a.direction_id\n\n    LEFT JOIN arso.class_groups g\n        ON g.group_id = a.group_id\n\n    WHERE c.active = TRUE\n\n      AND UPPER(c.external_source) = UPPER($1)\n\n      AND c.external_user_id = $2\n\n      -- Если applicationId указан — ищем конкретную заявку\n      AND (\n          $3 = ''\n          OR a.application_id::TEXT = $3\n      )\n\n      -- Если имя ребёнка указано — учитываем его\n      AND (\n          $4 = ''\n          OR LOWER(a.child_name) = LOWER($4)\n      )\n\n      -- Если направление указано — учитываем его\n      AND (\n          $5 = ''\n          OR a.direction_id IN (\n              SELECT direction_id\n              FROM requested_direction\n          )\n      )\n)\n\nSELECT\n    COUNT(*)::INTEGER AS matches_count,\n\n    COALESCE(\n        jsonb_agg(\n            jsonb_build_object(\n                'application_id',\n                    ma.application_id,\n\n                'client_id',\n                    ma.client_id,\n\n                'child_id',\n                    ma.child_id,\n\n                'child_name',\n                    ma.child_name,\n\n                'direction_id',\n                    ma.direction_id,\n\n                'direction_name',\n                    ma.direction_name,\n\n                'group_id',\n                    ma.group_id,\n\n                'group_name',\n                    ma.group_name,\n\n                'status',\n                    ma.status,\n\n                'client_comment',\n                    ma.client_comment,\n\n                'source',\n                    ma.source,\n\n                'external_message_id',\n                    ma.external_message_id,\n\n                'created_at',\n                    ma.created_at,\n\n                'updated_at',\n                    ma.updated_at,\n\n                'reviewed_at',\n                    ma.reviewed_at,\n\n                'approved_at',\n                    ma.approved_at,\n\n                'rejected_at',\n                    ma.rejected_at,\n\n                'cancelled_at',\n                    ma.cancelled_at\n            )\n\n            ORDER BY\n                ma.created_at DESC,\n                ma.application_id DESC\n        ),\n\n        '[]'::jsonb\n    ) AS applications\n\nFROM matched_applications ma;",
+        "options": {
+          "queryReplacement": "={{\n[\n  $json.meta?.source ?? 'TELEGRAM',\n\n  $json.meta?.externalUserId ?? '',\n\n  $json.data?.applicationId !== null &&\n  $json.data?.applicationId !== undefined\n    ? String($json.data.applicationId)\n    : '',\n\n  $json.data?.childName ?? '',\n\n  $json.data?.direction ?? ''\n]\n}}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1728,
+        176
+      ],
+      "id": "cb669ce4-b7a6-4400-9b47-812061578ea1",
+      "name": "Postgres — Get Application Status"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const db = $json;\n\nconst base =\n  $('Validate State Agent Output').first().json;\n\nconst applications =\n  Array.isArray(db.applications)\n    ? db.applications\n    : [];\n\nconst matchesCount =\n  Number(db.matches_count ?? applications.length);\n\n\n/*\n * ============================================================\n * Статусы заявки → понятный текст\n * ============================================================\n */\n\nconst statusMap = {\n  NEW: {\n    title: 'создана',\n    text: 'Заявка создана и ожидает обработки администратором.'\n  },\n\n  IN_REVIEW: {\n    title: 'на рассмотрении',\n    text: 'Заявка находится на рассмотрении администратора.'\n  },\n\n  APPROVED: {\n    title: 'одобрена',\n    text: 'Заявка одобрена.'\n  },\n\n  REJECTED: {\n    title: 'отклонена',\n    text: 'Заявка отклонена.'\n  },\n\n  CANCELLED: {\n    title: 'отменена',\n    text: 'Заявка отменена.'\n  },\n\n  ENROLLED: {\n    title: 'зачисление выполнено',\n    text: 'Заявка завершена: ребёнок зачислен.'\n  }\n};\n\n\n/*\n * ============================================================\n * Формат даты\n * ============================================================\n */\n\nfunction formatDate(value) {\n\n  if (!value) {\n    return null;\n  }\n\n  const date =\n    new Date(value);\n\n  if (\n    Number.isNaN(\n      date.getTime()\n    )\n  ) {\n    return null;\n  }\n\n  return date.toLocaleString(\n    'ru-RU',\n    {\n      timeZone: 'Europe/Moscow',\n      day: '2-digit',\n      month: '2-digit',\n      year: 'numeric',\n      hour: '2-digit',\n      minute: '2-digit'\n    }\n  );\n}\n\n\n/*\n * ============================================================\n * 1. Ничего не найдено\n * ============================================================\n */\n\nif (\n  matchesCount === 0 ||\n  applications.length === 0\n) {\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'STATE_APPLICATION_STATUS',\n\n      action:\n        'GET_APPLICATION_STATUS',\n\n      response:\n        'Не удалось найти подходящую заявку.',\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'EXECUTED',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applicationFound:\n          false,\n\n        application:\n          null\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        tables: [\n          'clients',\n          'applications',\n          'directions',\n          'class_groups'\n        ],\n\n        matchesCount:\n          0\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 2. Если найдено несколько заявок\n * ============================================================\n */\n\nif (\n  matchesCount > 1 ||\n  applications.length > 1\n) {\n\n  const lines =\n    applications\n      .slice(0, 5)\n      .map(app => {\n\n        const statusInfo =\n          statusMap[app.status] ?? {\n            title:\n              String(app.status ?? 'неизвестно')\n          };\n\n        const parts = [\n          `№${app.application_id}`,\n          app.child_name,\n          app.direction_name,\n          statusInfo.title\n        ].filter(Boolean);\n\n        return `• ${parts.join(' — ')}`;\n      });\n\n  return {\n    json: {\n      ...base,\n\n      intent:\n        'STATE_APPLICATION_STATUS',\n\n      action:\n        'GET_APPLICATION_STATUS',\n\n      response:\n        'Найдено несколько заявок. Уточните, пожалуйста, нужную заявку:\\n\\n' +\n        lines.join('\\n'),\n\n      requires_confirmation:\n        false,\n\n      confirmation_type:\n        null,\n\n      status:\n        'NEED_CLARIFICATION',\n\n      data: {\n        ...(base.data ?? {}),\n\n        applications:\n          applications.map(app => ({\n            applicationId:\n              app.application_id,\n\n            childName:\n              app.child_name,\n\n            directionName:\n              app.direction_name,\n\n            status:\n              app.status\n          }))\n      },\n\n      _dataSource: {\n        type:\n          'POSTGRESQL',\n\n        schema:\n          'arso',\n\n        tables: [\n          'clients',\n          'applications',\n          'directions',\n          'class_groups'\n        ],\n\n        matchesCount\n      }\n    }\n  };\n}\n\n\n/*\n * ============================================================\n * 3. Одна заявка\n * ============================================================\n */\n\nconst app =\n  applications[0];\n\nconst statusInfo =\n  statusMap[app.status] ?? {\n    title:\n      String(app.status ?? 'неизвестно'),\n\n    text:\n      `Текущий статус заявки: ${app.status ?? 'неизвестно'}.`\n  };\n\nconst lines = [];\n\nlines.push(\n  `Заявка №${app.application_id}`\n);\n\nif (app.child_name) {\n  lines.push(\n    `Ребёнок: ${app.child_name}`\n  );\n}\n\nif (app.direction_name) {\n  lines.push(\n    `Направление: ${app.direction_name}`\n  );\n}\n\nif (app.group_name) {\n  lines.push(\n    `Группа: ${app.group_name}`\n  );\n}\n\nlines.push(\n  `Статус: ${statusInfo.title}.`\n);\n\nlines.push(\n  statusInfo.text\n);\n\n\n/*\n * Дата создания\n */\nconst createdAt =\n  formatDate(app.created_at);\n\nif (createdAt) {\n\n  lines.push(\n    `Создана: ${createdAt}`\n  );\n}\n\n\n/*\n * Значимая дата по текущему статусу\n */\nlet statusDate = null;\nlet statusDateLabel = null;\n\nswitch (app.status) {\n\n  case 'IN_REVIEW':\n    statusDate =\n      formatDate(app.reviewed_at);\n\n    statusDateLabel =\n      'Принята в работу';\n    break;\n\n\n  case 'APPROVED':\n    statusDate =\n      formatDate(app.approved_at);\n\n    statusDateLabel =\n      'Одобрена';\n    break;\n\n\n  case 'REJECTED':\n    statusDate =\n      formatDate(app.rejected_at);\n\n    statusDateLabel =\n      'Отклонена';\n    break;\n\n\n  case 'CANCELLED':\n    statusDate =\n      formatDate(app.cancelled_at);\n\n    statusDateLabel =\n      'Отменена';\n    break;\n}\n\n\nif (\n  statusDate &&\n  statusDateLabel\n) {\n\n  lines.push(\n    `${statusDateLabel}: ${statusDate}`\n  );\n}\n\n\n/*\n * ============================================================\n * Финальный результат STATE Agent\n * ============================================================\n */\n\nreturn {\n  json: {\n    ...base,\n\n    intent:\n      'STATE_APPLICATION_STATUS',\n\n    action:\n      'GET_APPLICATION_STATUS',\n\n    response:\n      lines.join('\\n'),\n\n    requires_confirmation:\n      false,\n\n    confirmation_type:\n      null,\n\n    status:\n      'EXECUTED',\n\n    data: {\n      ...(base.data ?? {}),\n\n      applicationFound:\n        true,\n\n      application: {\n        applicationId:\n          app.application_id,\n\n        childId:\n          app.child_id ?? null,\n\n        childName:\n          app.child_name ?? null,\n\n        directionId:\n          app.direction_id ?? null,\n\n        directionName:\n          app.direction_name ?? null,\n\n        groupId:\n          app.group_id ?? null,\n\n        groupName:\n          app.group_name ?? null,\n\n        status:\n          app.status ?? null,\n\n        createdAt:\n          app.created_at ?? null,\n\n        reviewedAt:\n          app.reviewed_at ?? null,\n\n        approvedAt:\n          app.approved_at ?? null,\n\n        rejectedAt:\n          app.rejected_at ?? null,\n\n        cancelledAt:\n          app.cancelled_at ?? null\n      }\n    },\n\n    _dataSource: {\n      type:\n        'POSTGRESQL',\n\n      schema:\n        'arso',\n\n      tables: [\n        'clients',\n        'applications',\n        'directions',\n        'class_groups'\n      ],\n\n      matchesCount:\n        1\n    }\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1952,
+        176
+      ],
+      "id": "75001d54-9413-44ba-bf6e-03f52c85f365",
+      "name": "Build Balance Response PG1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\n-- ARSO — STATE Agent / Postgres — Get Balance Parent\n-- Проверка принадлежности ребёнка родителю выполняется В САМОМ SQL.\n-- Отсутствующий Telegram ID приводит к CHILD_NOT_FOUND (не раскрывает баланс).\n-- Parameters: $1 childId, $2 childName, $3 directionId, $4 directionName,\n--             $5 requesterSource ('TELEGRAM'), $6 requesterUserId (Telegram from.id)\n-- БД для теста: ARSO_club_staging\n\nWITH params AS (\n\n    SELECT\n\n        NULLIF(\n            BTRIM($1::text),\n            ''\n        )::BIGINT AS child_id_param,\n\n        NULLIF(\n            BTRIM($2::text),\n            ''\n        ) AS child_name_param,\n\n        NULLIF(\n            BTRIM($3::text),\n            ''\n        ) AS direction_id_param,\n\n        NULLIF(\n            BTRIM($4::text),\n            ''\n        ) AS direction_name_param,\n\n        NULLIF(BTRIM($5::text), '') AS requester_source_param,\n\n        NULLIF(BTRIM($6::text), '') AS requester_user_id_param\n),\n\n\n/* ============================================================\n * 1. Ищем ребёнка\n * ============================================================ */\n\nchild_candidates AS (\n\n    SELECT\n        c.child_id,\n\n        c.first_name,\n\n        c.last_name,\n\n        BTRIM(\n            CONCAT_WS(\n                ' ',\n                c.first_name,\n                c.last_name\n            )\n        ) AS full_name\n\n    FROM arso.children c\n\n    CROSS JOIN params p\n\n    WHERE\n        c.active = TRUE\n\n        AND EXISTS (\n            SELECT 1\n            FROM arso.clients owner\n            WHERE owner.client_id = c.client_id\n              AND owner.active = TRUE\n              AND UPPER(owner.external_source) = UPPER(p.requester_source_param)\n              AND owner.external_user_id::text = p.requester_user_id_param\n        )\n\n        AND (\n\n            /* ----------------------------------------------\n             * childId передан\n             * ---------------------------------------------- */\n\n            (\n                p.child_id_param IS NOT NULL\n\n                AND c.child_id =\n                    p.child_id_param\n            )\n\n            OR\n\n            /* ----------------------------------------------\n             * childId отсутствует,\n             * ищем по имени\n             * ---------------------------------------------- */\n\n            (\n                p.child_id_param IS NULL\n\n                AND p.child_name_param IS NOT NULL\n\n                AND (\n\n                    REPLACE(\n                        LOWER(BTRIM(c.first_name)),\n                        'ё',\n                        'е'\n                    ) =\n                    REPLACE(\n                        LOWER(BTRIM(p.child_name_param)),\n                        'ё',\n                        'е'\n                    )\n\n                    OR\n\n                    REPLACE(\n                        LOWER(\n                            BTRIM(\n                                CONCAT_WS(\n                                    ' ',\n                                    c.first_name,\n                                    c.last_name\n                                )\n                            )\n                        ),\n                        'ё',\n                        'е'\n                    ) =\n                    REPLACE(\n                        LOWER(BTRIM(p.child_name_param)),\n                        'ё',\n                        'е'\n                    )\n                )\n            )\n        )\n),\n\n\n/* ============================================================\n * 2. Если направление было указано —\n *    проверяем, существует ли оно.\n *\n * Поддерживаем:\n * - directionId\n * - точное название\n * - synonym\n * ============================================================ */\n\ndirection_lookup AS (\n\n    SELECT DISTINCT\n        d.direction_id,\n        d.name AS direction_name\n\n    FROM arso.directions d\n\n    CROSS JOIN params p\n\n    WHERE\n        d.active = TRUE\n\n        AND (\n\n            /* ----------------------------------------------\n             * directionId\n             * ---------------------------------------------- */\n\n            (\n                p.direction_id_param IS NOT NULL\n\n                AND d.direction_id =\n                    p.direction_id_param\n            )\n\n            OR\n\n            /* ----------------------------------------------\n             * directionName\n             * ---------------------------------------------- */\n\n            (\n                p.direction_id_param IS NULL\n\n                AND p.direction_name_param IS NOT NULL\n\n                AND (\n\n                    LOWER(\n                        BTRIM(d.name)\n                    ) =\n                    LOWER(\n                        p.direction_name_param\n                    )\n\n                    OR\n\n                    EXISTS (\n\n                        SELECT 1\n\n                        FROM arso.direction_synonyms ds\n\n                        WHERE\n                            ds.direction_id =\n                                d.direction_id\n\n                            AND LOWER(\n                                BTRIM(ds.synonym)\n                            ) =\n                            LOWER(\n                                p.direction_name_param\n                            )\n                    )\n                )\n            )\n        )\n),\n\n\n/* ============================================================\n * 3. Все активные направления найденного ребёнка\n *\n * Если направление указано —\n * ограничиваем выбор им.\n *\n * Если направление НЕ указано —\n * возвращаем все активные направления ребёнка,\n * чтобы потом определить неоднозначность.\n * ============================================================ */\n\nactive_targets AS (\n\n    SELECT\n        cd.child_direction_id,\n\n        cd.child_id,\n\n        cd.direction_id,\n\n        cd.group_id,\n\n        cd.status,\n\n        cd.enrolled_at,\n\n        c.first_name,\n\n        c.last_name,\n\n        BTRIM(\n            CONCAT_WS(\n                ' ',\n                c.first_name,\n                c.last_name\n            )\n        ) AS child_name,\n\n        d.name AS direction_name,\n\n        g.name AS group_name\n\n    FROM arso.child_directions cd\n\n    JOIN child_candidates c\n        ON c.child_id =\n           cd.child_id\n\n    JOIN arso.directions d\n        ON d.direction_id =\n           cd.direction_id\n\n    LEFT JOIN arso.class_groups g\n        ON g.group_id =\n           cd.group_id\n\n    CROSS JOIN params p\n\n    WHERE\n        cd.status = 'ACTIVE'\n\n        AND d.active = TRUE\n\n        AND (\n\n            /* ----------------------------------------------\n             * Направление вообще не указано\n             * ---------------------------------------------- */\n\n            (\n                p.direction_id_param IS NULL\n                AND\n                p.direction_name_param IS NULL\n            )\n\n            OR\n\n            /* ----------------------------------------------\n             * Направление указано —\n             * оно должно попасть в direction_lookup\n             * ---------------------------------------------- */\n\n            cd.direction_id IN (\n\n                SELECT\n                    dl.direction_id\n\n                FROM direction_lookup dl\n            )\n        )\n),\n\n\n/* ============================================================\n * 4. Диагностика\n * ============================================================ */\n\nstats AS (\n\n    SELECT\n\n        (\n            SELECT COUNT(*)\n            FROM child_candidates\n        ) AS child_count,\n\n        (\n            SELECT COUNT(*)\n            FROM direction_lookup\n        ) AS direction_lookup_count,\n\n        (\n            SELECT COUNT(*)\n            FROM active_targets\n        ) AS target_count,\n\n        (\n            SELECT COUNT(\n                DISTINCT direction_id\n            )\n            FROM active_targets\n        ) AS target_direction_count\n),\n\n\n/* ============================================================\n * 5. Однозначная активная связь\n * ============================================================ */\n\nsingle_target AS (\n\n    SELECT\n        at.*\n\n    FROM active_targets at\n\n    CROSS JOIN stats s\n\n    WHERE\n        s.target_count = 1\n\n    LIMIT 1\n),\n\n\n/* ============================================================\n * 6. Рассчитываем баланс ТОЛЬКО по lesson_ledger\n *\n * lesson_ledger — источник истины.\n *\n * PAYMENT_CREDIT       +\n * ATTENDANCE_DEBIT     -\n * ADMIN_ADJUSTMENT     +/-\n * CARRYOVER            +/-\n * ============================================================ */\n\nbalance_result AS (\n\n    SELECT\n\n        st.child_direction_id,\n\n        st.child_id,\n\n        st.child_name,\n\n        st.direction_id,\n\n        st.direction_name,\n\n        st.group_id,\n\n        st.group_name,\n\n        st.status,\n\n        st.enrolled_at,\n\n        COALESCE(\n            SUM(ll.lessons_delta),\n            0\n        )::NUMERIC AS balance,\n\n        COUNT(\n            ll.ledger_id\n        ) AS ledger_operations_count\n\n    FROM single_target st\n\n    LEFT JOIN arso.lesson_ledger ll\n        ON ll.child_direction_id =\n           st.child_direction_id\n\n    GROUP BY\n\n        st.child_direction_id,\n\n        st.child_id,\n\n        st.child_name,\n\n        st.direction_id,\n\n        st.direction_name,\n\n        st.group_id,\n\n        st.group_name,\n\n        st.status,\n\n        st.enrolled_at\n)\n\n\n/* ============================================================\n * 7. Финальный результат\n * ============================================================ */\n\nSELECT\n\n    CASE\n\n        /* ----------------------------------------------------\n         * Не передан ребёнок\n         * ---------------------------------------------------- */\n\n        WHEN\n            p.child_id_param IS NULL\n            AND\n            p.child_name_param IS NULL\n\n        THEN\n            'CHILD_REQUIRED'\n\n\n        /* ----------------------------------------------------\n         * Ребёнок не найден\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.child_count = 0\n\n        THEN\n            'CHILD_NOT_FOUND'\n\n\n        /* ----------------------------------------------------\n         * Несколько детей с таким именем\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.child_count > 1\n\n        THEN\n            'MULTIPLE_CHILDREN'\n\n\n        /* ----------------------------------------------------\n         * Направление было указано,\n         * но такого направления нет\n         * ---------------------------------------------------- */\n\n        WHEN\n            (\n                p.direction_id_param IS NOT NULL\n                OR\n                p.direction_name_param IS NOT NULL\n            )\n\n            AND\n            s.direction_lookup_count = 0\n\n        THEN\n            'DIRECTION_NOT_FOUND'\n\n\n        /* ----------------------------------------------------\n         * У ребёнка нет подходящего ACTIVE направления\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.target_count = 0\n\n        THEN\n            'BALANCE_NOT_FOUND'\n\n\n        /* ----------------------------------------------------\n         * Направление не указано,\n         * а активных направлений несколько\n         * ---------------------------------------------------- */\n\n        WHEN\n            p.direction_id_param IS NULL\n\n            AND\n            p.direction_name_param IS NULL\n\n            AND\n            s.target_direction_count > 1\n\n        THEN\n            'MULTIPLE_DIRECTIONS'\n\n\n        /* ----------------------------------------------------\n         * Обнаружено несколько ACTIVE ChildDirection\n         * для одной цели.\n         *\n         * Это уже аномалия данных.\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.target_count > 1\n\n        THEN\n            'MULTIPLE_TARGETS'\n\n\n        /* ----------------------------------------------------\n         * Однозначно нашли баланс\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.target_count = 1\n\n        THEN\n            'BALANCE_FOUND'\n\n\n        ELSE\n            'FAILED'\n\n    END AS db_status,\n\n\n    /* ========================================================\n     * Основной результат\n     * ======================================================== */\n\n    br.child_direction_id,\n\n    br.child_id,\n\n    br.child_name,\n\n    br.direction_id,\n\n    br.direction_name,\n\n    br.group_id,\n\n    br.group_name,\n\n    br.status AS enrollment_status,\n\n    br.enrolled_at,\n\n\n    /* ========================================================\n     * Баланс\n     * ======================================================== */\n\n    br.balance,\n\n    CASE\n        WHEN s.target_count = 1\n        THEN TRUE\n        ELSE FALSE\n    END AS balance_found,\n\n    br.ledger_operations_count,\n\n\n    /* ========================================================\n     * Диагностика\n     * ======================================================== */\n\n    s.child_count,\n\n    s.direction_lookup_count,\n\n    s.target_count,\n\n    s.target_direction_count,\n\n\n    /* ========================================================\n     * Варианты для NEED_CLARIFICATION\n     * ======================================================== */\n\n    COALESCE(\n        (\n            SELECT\n                jsonb_agg(\n\n                    jsonb_build_object(\n\n                        'childDirectionId',\n                        at.child_direction_id,\n\n                        'childId',\n                        at.child_id,\n\n                        'childName',\n                        at.child_name,\n\n                        'directionId',\n                        at.direction_id,\n\n                        'directionName',\n                        at.direction_name,\n\n                        'groupId',\n                        at.group_id,\n\n                        'groupName',\n                        at.group_name\n                    )\n\n                    ORDER BY\n                        at.direction_name,\n                        at.group_name\n                )\n\n            FROM active_targets at\n        ),\n\n        '[]'::jsonb\n    ) AS candidates\n\n\nFROM stats s\n\nCROSS JOIN params p\n\nLEFT JOIN balance_result br\n    ON TRUE;\n",
+        "options": {
+          "queryReplacement": "={{ [\n  $json.data?.childId == null\n    ? ''\n    : String($json.data.childId).trim(),\n\n  $json.data?.childName == null\n    ? ''\n    : String($json.data.childName).trim(),\n\n  $json.data?.directionId == null\n    ? ''\n    : String($json.data.directionId).trim(),\n\n  String(\n    $json.data?.directionName ??\n    $json.data?.direction ??\n    ''\n  ).trim(),\n\n  'TELEGRAM',\n\n  String(\n    $('STATE Agent Input').first()\n      .json.meta?.externalUserId ?? ''\n  ).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1712,
+        16
+      ],
+      "id": "30768e64-1bc0-4e2a-a5d5-1ff26381d912",
+      "name": "Postgres — Get Balance Parent"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "12ede713-f142-4f74-843e-3c053f1c0ec6",
+              "leftValue": "={{ (() => {\n  const input = $('STATE Agent Input').first().json;\n  const userId = String(input.meta?.externalUserId ?? '').trim();\n  const adminIds = ['REPLACE_WITH_ADMIN_TELEGRAM_ID'];\n\n  return (\n    input.meta?.source === 'TELEGRAM' &&\n    /^\\d+$/.test(userId) &&\n    input.actor?.id === `tg:${userId}` &&\n    input.actor?.role === 'ADMIN' &&\n    adminIds.includes(userId)\n  );\n})() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1520,
+        -64
+      ],
+      "id": "e0dcb87b-66c5-4c70-bd6d-3b4b138b179a",
+      "name": "IF — Balance Admin?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- ARSO — STATE Agent / Postgres — Get Balance (ADMIN)\n-- Доступ только после серверной проверки роли администратора.\n-- Запрос сам не проверяет полномочия.\n-- БД для теста: ARSO_club_staging\n-- Parameters: $1 childId, $2 childName, $3 directionId, $4 directionName\n\nWITH params AS (\n\n    SELECT\n\n        NULLIF(\n            BTRIM($1::text),\n            ''\n        )::BIGINT AS child_id_param,\n\n        NULLIF(\n            BTRIM($2::text),\n            ''\n        ) AS child_name_param,\n\n        NULLIF(\n            BTRIM($3::text),\n            ''\n        ) AS direction_id_param,\n\n        NULLIF(\n            BTRIM($4::text),\n            ''\n        ) AS direction_name_param\n),\n\n\n/* ============================================================\n * 1. Ищем ребёнка\n * ============================================================ */\n\nchild_candidates AS (\n\n    SELECT\n        c.child_id,\n\n        c.first_name,\n\n        c.last_name,\n\n        BTRIM(\n            CONCAT_WS(\n                ' ',\n                c.first_name,\n                c.last_name\n            )\n        ) AS full_name\n\n    FROM arso.children c\n\n    CROSS JOIN params p\n\n    WHERE\n        c.active = TRUE\n\n        AND (\n\n            /* ----------------------------------------------\n             * childId передан\n             * ---------------------------------------------- */\n\n            (\n                p.child_id_param IS NOT NULL\n\n                AND c.child_id =\n                    p.child_id_param\n            )\n\n            OR\n\n            /* ----------------------------------------------\n             * childId отсутствует,\n             * ищем по имени\n             * ---------------------------------------------- */\n\n            (\n                p.child_id_param IS NULL\n\n                AND p.child_name_param IS NOT NULL\n\n                AND (\n\n                    LOWER(\n                        BTRIM(c.first_name)\n                    ) =\n                    LOWER(\n                        p.child_name_param\n                    )\n\n                    OR\n\n                    LOWER(\n                        BTRIM(\n                            CONCAT_WS(\n                                ' ',\n                                c.first_name,\n                                c.last_name\n                            )\n                        )\n                    ) =\n                    LOWER(\n                        p.child_name_param\n                    )\n                )\n            )\n        )\n),\n\n\n/* ============================================================\n * 2. Если направление было указано —\n *    проверяем, существует ли оно.\n *\n * Поддерживаем:\n * - directionId\n * - точное название\n * - synonym\n * ============================================================ */\n\ndirection_lookup AS (\n\n    SELECT DISTINCT\n        d.direction_id,\n        d.name AS direction_name\n\n    FROM arso.directions d\n\n    CROSS JOIN params p\n\n    WHERE\n        d.active = TRUE\n\n        AND (\n\n            /* ----------------------------------------------\n             * directionId\n             * ---------------------------------------------- */\n\n            (\n                p.direction_id_param IS NOT NULL\n\n                AND d.direction_id =\n                    p.direction_id_param\n            )\n\n            OR\n\n            /* ----------------------------------------------\n             * directionName\n             * ---------------------------------------------- */\n\n            (\n                p.direction_id_param IS NULL\n\n                AND p.direction_name_param IS NOT NULL\n\n                AND (\n\n                    LOWER(\n                        BTRIM(d.name)\n                    ) =\n                    LOWER(\n                        p.direction_name_param\n                    )\n\n                    OR\n\n                    EXISTS (\n\n                        SELECT 1\n\n                        FROM arso.direction_synonyms ds\n\n                        WHERE\n                            ds.direction_id =\n                                d.direction_id\n\n                            AND LOWER(\n                                BTRIM(ds.synonym)\n                            ) =\n                            LOWER(\n                                p.direction_name_param\n                            )\n                    )\n                )\n            )\n        )\n),\n\n\n/* ============================================================\n * 3. Все активные направления найденного ребёнка\n *\n * Если направление указано —\n * ограничиваем выбор им.\n *\n * Если направление НЕ указано —\n * возвращаем все активные направления ребёнка,\n * чтобы потом определить неоднозначность.\n * ============================================================ */\n\nactive_targets AS (\n\n    SELECT\n        cd.child_direction_id,\n\n        cd.child_id,\n\n        cd.direction_id,\n\n        cd.group_id,\n\n        cd.status,\n\n        cd.enrolled_at,\n\n        c.first_name,\n\n        c.last_name,\n\n        BTRIM(\n            CONCAT_WS(\n                ' ',\n                c.first_name,\n                c.last_name\n            )\n        ) AS child_name,\n\n        d.name AS direction_name,\n\n        g.name AS group_name\n\n    FROM arso.child_directions cd\n\n    JOIN child_candidates c\n        ON c.child_id =\n           cd.child_id\n\n    JOIN arso.directions d\n        ON d.direction_id =\n           cd.direction_id\n\n    LEFT JOIN arso.class_groups g\n        ON g.group_id =\n           cd.group_id\n\n    CROSS JOIN params p\n\n    WHERE\n        cd.status = 'ACTIVE'\n\n        AND d.active = TRUE\n\n        AND (\n\n            /* ----------------------------------------------\n             * Направление вообще не указано\n             * ---------------------------------------------- */\n\n            (\n                p.direction_id_param IS NULL\n                AND\n                p.direction_name_param IS NULL\n            )\n\n            OR\n\n            /* ----------------------------------------------\n             * Направление указано —\n             * оно должно попасть в direction_lookup\n             * ---------------------------------------------- */\n\n            cd.direction_id IN (\n\n                SELECT\n                    dl.direction_id\n\n                FROM direction_lookup dl\n            )\n        )\n),\n\n\n/* ============================================================\n * 4. Диагностика\n * ============================================================ */\n\nstats AS (\n\n    SELECT\n\n        (\n            SELECT COUNT(*)\n            FROM child_candidates\n        ) AS child_count,\n\n        (\n            SELECT COUNT(*)\n            FROM direction_lookup\n        ) AS direction_lookup_count,\n\n        (\n            SELECT COUNT(*)\n            FROM active_targets\n        ) AS target_count,\n\n        (\n            SELECT COUNT(\n                DISTINCT direction_id\n            )\n            FROM active_targets\n        ) AS target_direction_count\n),\n\n\n/* ============================================================\n * 5. Однозначная активная связь\n * ============================================================ */\n\nsingle_target AS (\n\n    SELECT\n        at.*\n\n    FROM active_targets at\n\n    CROSS JOIN stats s\n\n    WHERE\n        s.target_count = 1\n\n    LIMIT 1\n),\n\n\n/* ============================================================\n * 6. Рассчитываем баланс ТОЛЬКО по lesson_ledger\n *\n * lesson_ledger — источник истины.\n *\n * PAYMENT_CREDIT       +\n * ATTENDANCE_DEBIT     -\n * ADMIN_ADJUSTMENT     +/-\n * CARRYOVER            +/-\n * ============================================================ */\n\nbalance_result AS (\n\n    SELECT\n\n        st.child_direction_id,\n\n        st.child_id,\n\n        st.child_name,\n\n        st.direction_id,\n\n        st.direction_name,\n\n        st.group_id,\n\n        st.group_name,\n\n        st.status,\n\n        st.enrolled_at,\n\n        COALESCE(\n            SUM(ll.lessons_delta),\n            0\n        )::NUMERIC AS balance,\n\n        COUNT(\n            ll.ledger_id\n        ) AS ledger_operations_count\n\n    FROM single_target st\n\n    LEFT JOIN arso.lesson_ledger ll\n        ON ll.child_direction_id =\n           st.child_direction_id\n\n    GROUP BY\n\n        st.child_direction_id,\n\n        st.child_id,\n\n        st.child_name,\n\n        st.direction_id,\n\n        st.direction_name,\n\n        st.group_id,\n\n        st.group_name,\n\n        st.status,\n\n        st.enrolled_at\n)\n\n\n/* ============================================================\n * 7. Финальный результат\n * ============================================================ */\n\nSELECT\n\n    CASE\n\n        /* ----------------------------------------------------\n         * Не передан ребёнок\n         * ---------------------------------------------------- */\n\n        WHEN\n            p.child_id_param IS NULL\n            AND\n            p.child_name_param IS NULL\n\n        THEN\n            'CHILD_REQUIRED'\n\n\n        /* ----------------------------------------------------\n         * Ребёнок не найден\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.child_count = 0\n\n        THEN\n            'CHILD_NOT_FOUND'\n\n\n        /* ----------------------------------------------------\n         * Несколько детей с таким именем\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.child_count > 1\n\n        THEN\n            'MULTIPLE_CHILDREN'\n\n\n        /* ----------------------------------------------------\n         * Направление было указано,\n         * но такого направления нет\n         * ---------------------------------------------------- */\n\n        WHEN\n            (\n                p.direction_id_param IS NOT NULL\n                OR\n                p.direction_name_param IS NOT NULL\n            )\n\n            AND\n            s.direction_lookup_count = 0\n\n        THEN\n            'DIRECTION_NOT_FOUND'\n\n\n        /* ----------------------------------------------------\n         * У ребёнка нет подходящего ACTIVE направления\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.target_count = 0\n\n        THEN\n            'BALANCE_NOT_FOUND'\n\n\n        /* ----------------------------------------------------\n         * Направление не указано,\n         * а активных направлений несколько\n         * ---------------------------------------------------- */\n\n        WHEN\n            p.direction_id_param IS NULL\n\n            AND\n            p.direction_name_param IS NULL\n\n            AND\n            s.target_direction_count > 1\n\n        THEN\n            'MULTIPLE_DIRECTIONS'\n\n\n        /* ----------------------------------------------------\n         * Обнаружено несколько ACTIVE ChildDirection\n         * для одной цели.\n         *\n         * Это уже аномалия данных.\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.target_count > 1\n\n        THEN\n            'MULTIPLE_TARGETS'\n\n\n        /* ----------------------------------------------------\n         * Однозначно нашли баланс\n         * ---------------------------------------------------- */\n\n        WHEN\n            s.target_count = 1\n\n        THEN\n            'BALANCE_FOUND'\n\n\n        ELSE\n            'FAILED'\n\n    END AS db_status,\n\n\n    /* ========================================================\n     * Основной результат\n     * ======================================================== */\n\n    br.child_direction_id,\n\n    br.child_id,\n\n    br.child_name,\n\n    br.direction_id,\n\n    br.direction_name,\n\n    br.group_id,\n\n    br.group_name,\n\n    br.status AS enrollment_status,\n\n    br.enrolled_at,\n\n\n    /* ========================================================\n     * Баланс\n     * ======================================================== */\n\n    br.balance,\n\n    CASE\n        WHEN s.target_count = 1\n        THEN TRUE\n        ELSE FALSE\n    END AS balance_found,\n\n    br.ledger_operations_count,\n\n\n    /* ========================================================\n     * Диагностика\n     * ======================================================== */\n\n    s.child_count,\n\n    s.direction_lookup_count,\n\n    s.target_count,\n\n    s.target_direction_count,\n\n\n    /* ========================================================\n     * Варианты для NEED_CLARIFICATION\n     * ======================================================== */\n\n    COALESCE(\n        (\n            SELECT\n                jsonb_agg(\n\n                    jsonb_build_object(\n\n                        'childDirectionId',\n                        at.child_direction_id,\n\n                        'childId',\n                        at.child_id,\n\n                        'childName',\n                        at.child_name,\n\n                        'directionId',\n                        at.direction_id,\n\n                        'directionName',\n                        at.direction_name,\n\n                        'groupId',\n                        at.group_id,\n\n                        'groupName',\n                        at.group_name\n                    )\n\n                    ORDER BY\n                        at.direction_name,\n                        at.group_name\n                )\n\n            FROM active_targets at\n        ),\n\n        '[]'::jsonb\n    ) AS candidates\n\n\nFROM stats s\n\nCROSS JOIN params p\n\nLEFT JOIN balance_result br\n    ON TRUE;\n",
+        "options": {
+          "queryReplacement": "={{ [\n  $json.data?.childId == null\n    ? ''\n    : String($json.data.childId).trim(),\n\n  $json.data?.childName == null\n    ? ''\n    : String($json.data.childName).trim(),\n\n  $json.data?.directionId == null\n    ? ''\n    : String($json.data.directionId).trim(),\n\n  String(\n    $json.data?.directionName ??\n    $json.data?.direction ??\n    ''\n  ).trim()\n] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1696,
+        -176
+      ],
+      "id": "816efed0-069b-438c-887b-a6eed990b300",
+      "name": "Postgres — Get Balance Admin"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n/*\n * ARSO — Security: Validate STATE Role\n *\n * Проверяет согласованность роли и Telegram ID\n * до запуска LLM и PostgreSQL.\n *\n * Mode: Run Once for Each Item\n */\n\nconst input = $json;\n\nconst ADMIN_TELEGRAM_IDS = [\n  'REPLACE_WITH_ADMIN_TELEGRAM_ID'\n];\n\nconst source = input.meta?.source;\n\nconst userId = String(\n  input.meta?.externalUserId ?? ''\n).trim();\n\nconst actorId = input.actor?.id;\nconst claimedRole = input.actor?.role;\n\n// 1. Проверяем формат идентичности\nif (\n  source !== 'TELEGRAM' ||\n  !/^\\d+$/.test(userId) ||\n  actorId !== `tg:${userId}`\n) {\n  throw new Error(\n    'ARSO_AUTH_INVALID_STATE_IDENTITY'\n  );\n}\n\n// 2. Определяем ожидаемую роль\nconst expectedRole =\n  ADMIN_TELEGRAM_IDS.includes(userId)\n    ? 'ADMIN'\n    : 'CLIENT';\n\n// 3. Запрещаем подмену роли\nif (claimedRole !== expectedRole) {\n  throw new Error(\n    'ARSO_AUTH_STATE_ROLE_MISMATCH'\n  );\n}\n\n// 4. Пропускаем проверенные на согласованность данные\nreturn {\n  json: {\n    ...input,\n    actor: {\n      ...(input.actor ?? {}),\n      id: `tg:${userId}`,\n      role: expectedRole\n    }\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        288
+      ],
+      "id": "be723290-a1b9-49a6-82b9-7bff19144dfd",
+      "name": "Security — Validate STATE Role"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "STATE Agent Input": {
+      "main": [
+        [
+          {
+            "node": "Security — Validate STATE Role",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare State Agent Request": {
+      "main": [
+        [
+          {
+            "node": "Cloud.ru — State Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cloud.ru — State Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse State Agent Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse State Agent Response": {
+      "main": [
+        [
+          {
+            "node": "Enforce State Rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enforce State Rules": {
+      "main": [
+        [
+          {
+            "node": "Validate State Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate State Agent Output": {
+      "main": [
+        [
+          {
+            "node": "State Status Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "State Status Router": {
+      "main": [
+        [
+          {
+            "node": "State Action Router",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "STATE Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "STATE Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "STATE Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "STATE Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "State Action Router": {
+      "main": [
+        [
+          {
+            "node": "IF — Balance Admin?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres — Get Application Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "STATE Fallback Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "STATE Fallback Handler": {
+      "main": [
+        [
+          {
+            "node": "STATE Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Balance Response PG": {
+      "main": [
+        [
+          {
+            "node": "STATE Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Get Application Status": {
+      "main": [
+        [
+          {
+            "node": "Build Balance Response PG1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Balance Response PG1": {
+      "main": [
+        [
+          {
+            "node": "STATE Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Get Balance Admin": {
+      "main": [
+        [
+          {
+            "node": "Build Balance Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF — Balance Admin?": {
+      "main": [
+        [
+          {
+            "node": "Postgres — Get Balance Admin",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres — Get Balance Parent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres — Get Balance Parent": {
+      "main": [
+        [
+          {
+            "node": "Build Balance Response PG",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Security — Validate STATE Role": {
+      "main": [
+        [
+          {
+            "node": "Prepare State Agent Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
