@@ -1,5 +1,7 @@
 # ARSO — AI Administrator for a Children's Club
 
+**[Описание проекта на русском](README.ru.md)** | [Technical review guide](docs/REVIEW_GUIDE.md)
+
 **Portfolio project · Functional prototype · Under active development**
 
 ARSO is a modular AI-assisted administration system for a children's educational club. It processes Telegram messages, identifies user intent, routes tasks to specialized n8n workflows, and uses PostgreSQL for deterministic data operations.
